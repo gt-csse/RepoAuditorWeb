@@ -52,7 +52,7 @@ class RequireReviewFromCodeOwnersRequirement(Requirement):
                 bool | None,
                 None,
                 OptionInfo(
-                    help="Require review from code owners, overriding the value implied by the team size.",
+                    help=f"Require review from code owners. Default: required only for '{TeamSize.Large.value}' teams.",
                 ),
             ),
         }

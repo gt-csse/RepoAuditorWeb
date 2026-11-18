@@ -10,3 +10,12 @@ class TeamSize(StrEnum):
     Solo = "solo"
     Small = "small"
     Large = "large"
+
+    # ----------------------------------------------------------------------
+    @classmethod
+    def DescribeDefaults(cls, default_values: dict[TeamSize, int]) -> str:
+        """Describe the default value for each team size, for use in a parameter's help."""
+
+        *others, last = (f"{default_values[team_size]} for '{team_size.value}'" for team_size in cls)
+
+        return f"{', '.join(others)}, and {last} teams"
