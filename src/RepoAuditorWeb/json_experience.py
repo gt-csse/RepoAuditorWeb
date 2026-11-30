@@ -2,6 +2,7 @@ import json
 import sys
 
 from dataclasses import asdict
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from RepoAuditorWeb.impl.repositories import InvokeForEachRepository
@@ -131,7 +132,7 @@ _INDENT = 2
 
 # Incremented whenever a change to the document would break a consumer that reads it, so that the
 # consumer can detect the change rather than misinterpret the content.
-_SCHEMA_VERSION = 4
+_SCHEMA_VERSION = 5
 
 # Each version has its own schema file so that a document continues to reference the schema it was
 # written against after the version is incremented.
@@ -149,6 +150,7 @@ def _WriteDocument(entries: list[dict[str, object]], error: str | None) -> None:
     json.dump(
         {
             "$schema": _SCHEMA_URI,
+            "created": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "error": error,
             "repositories": entries,
         },

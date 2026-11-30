@@ -239,7 +239,7 @@ class TestExperience:
 
         assert (
             document["$schema"]
-            == "https://raw.githubusercontent.com/gt-csse/RepoAuditorWeb/main/src/RepoAuditorWeb/schemas/json_experience_v4.schema.json"
+            == "https://raw.githubusercontent.com/gt-csse/RepoAuditorWeb/main/src/RepoAuditorWeb/schemas/json_experience_v5.schema.json"
         )
         assert document["error"] is None
         assert len(document["repositories"]) == 1

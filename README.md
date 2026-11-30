@@ -81,11 +81,12 @@ Select the experience with `--experience`:
 `--execute` runs the audit immediately in the `web` experience.
 
 #### JSON Output
-The `json` experience writes a single document with an entry for each audited repository. `$schema` references the [JSON Schema](src/RepoAuditorWeb/schemas/json_experience_v4.schema.json) for the document; its version is incremented whenever a change would break an existing consumer, and it is also included in the installed package.
+The `json` experience writes a single document with an entry for each audited repository. `$schema` references the [JSON Schema](src/RepoAuditorWeb/schemas/json_experience_v5.schema.json) for the document; its version is incremented whenever a change would break an existing consumer, and it is also included in the installed package.
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/gt-csse/RepoAuditorWeb/main/src/RepoAuditorWeb/schemas/json_experience_v4.schema.json",
+  "$schema": "https://raw.githubusercontent.com/gt-csse/RepoAuditorWeb/main/src/RepoAuditorWeb/schemas/json_experience_v5.schema.json",
+  "created": "<UTC time, such as 2026-11-30T18:45:22Z>",
   "error": "<message or null>",
   "repositories": [
     {
