@@ -108,6 +108,24 @@ def test_NoExecuteByDefault():
 
 
 # ----------------------------------------------------------------------
+def test_DisplayCheckboxesReflectTheCommandLine():
+    app = CreateApp(
+        [],
+        DynamicParameters([]),
+        {},
+        {},
+        _TOKEN,
+        display_resolution=False,
+        display_rationale=False,
+    )
+
+    page = _GetEndpoint(app, "/")(_TOKEN)
+
+    assert '<input type="checkbox" id="show-resolution">' in page
+    assert '<input type="checkbox" id="show-rationale">' in page
+
+
+# ----------------------------------------------------------------------
 def test_Execute():
     assert _GetIndex(_CreateApp(execute=True))["execute"] is True
 
@@ -392,31 +410,6 @@ class TestExecution:
 
         assert len(results) == 1
         assert '<span class="module">MyModule</span>' in results[0]
-
-    # ----------------------------------------------------------------------
-    def test_ResolutionAndRationaleAreOmittedWhenNotDisplayed(self):
-        module = _CreateModule(
-            evaluate_values=EvaluateValues(
-                EvaluateResultValue.Error,
-                resolution="Do this.",
-                rationale="Because of that.",
-            ),
-        )
-
-        app = CreateApp(
-            [module],
-            DynamicParameters([module]),
-            {},
-            {},
-            _TOKEN,
-            display_resolution=False,
-            display_rationale=False,
-        )
-
-        html = _GetContent(_Execute(app, {}), "results", "html")[0]
-
-        assert 'class="resolution"' not in html
-        assert 'class="rationale"' not in html
 
     # ----------------------------------------------------------------------
     # Successful requirements are rendered only when everything was requested.

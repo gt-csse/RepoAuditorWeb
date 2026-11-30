@@ -83,16 +83,6 @@ def test_SectionsAreCollapsibleAndOpen():
 
 
 # ----------------------------------------------------------------------
-def test_SectionsAreOmittedWhenNotDisplayed():
-    results = [_CreateResult(resolution="Do this.", rationale="Because of that.")]
-
-    html = RenderResults(results, display_resolution=False, display_rationale=False)
-
-    assert 'class="resolution"' not in html
-    assert 'class="rationale"' not in html
-
-
-# ----------------------------------------------------------------------
 def test_SectionsAreOmittedWhenEmpty():
     html = RenderResults([_CreateResult()])
 

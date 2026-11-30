@@ -20,8 +20,6 @@ if TYPE_CHECKING:
 def RenderResults(
     results: list[EvaluateResult],
     *,
-    display_resolution: bool = True,
-    display_rationale: bool = True,
     verbose: bool = False,
 ) -> str:
     """Render the results and their summary as an HTML fragment."""
@@ -39,11 +37,7 @@ def RenderResults(
     return "".join(
         [
             _RenderSummary(summary),
-            _RenderRequirements(
-                displayed,
-                display_resolution=display_resolution,
-                display_rationale=display_rationale,
-            ),
+            _RenderRequirements(displayed),
         ],
     )
 
@@ -109,12 +103,7 @@ def _RenderSummary(summary: Summary) -> str:
 
 
 # ----------------------------------------------------------------------
-def _RenderRequirements(
-    results: list[EvaluateResult],
-    *,
-    display_resolution: bool,
-    display_rationale: bool,
-) -> str:
+def _RenderRequirements(results: list[EvaluateResult]) -> str:
     sections: list[str] = []
 
     for result in results:
@@ -136,8 +125,8 @@ def _RenderRequirements(
             parts.append(f'<div class="context">{_RenderMarkdown(result.context)}</div>')
 
         for header, content in [
-            ("Resolution", result.resolution if display_resolution else None),
-            ("Rationale", result.rationale if display_rationale else None),
+            ("Resolution", result.resolution),
+            ("Rationale", result.rationale),
         ]:
             if not content:
                 continue
