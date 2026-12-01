@@ -3,6 +3,7 @@ import json
 import textwrap
 
 from contextlib import nullcontext, redirect_stderr, redirect_stdout
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest import mock
 
@@ -17,6 +18,17 @@ from RepoAuditorWeb.lib.dynamic_parameters import DynamicParameters
 from RepoAuditorWeb.lib.requirement import EvaluateResultValue
 
 from conftest import EvaluateValues, MyModule, MyQuery, MyRequirement
+
+
+_CREATED = datetime(2026, 11, 30, 18, 45, 22, tzinfo=UTC)
+
+
+# ----------------------------------------------------------------------
+@pytest.fixture
+def fixed_created():
+    with mock.patch("RepoAuditorWeb.json_experience.datetime") as datetime_mock:
+        datetime_mock.now.return_value = _CREATED
+        yield
 
 
 # ----------------------------------------------------------------------
@@ -399,6 +411,7 @@ class TestCreateRepositoryEntry:
 class TestDocument:
     # ----------------------------------------------------------------------
     # The document is indented so that it remains readable when it is displayed rather than piped.
+    @pytest.mark.usefixtures("fixed_created")
     def test_Content(self):
         output, _ = _ExecuteWithOutput(
             [_CreateRequirement("MyRequirement", EvaluateResultValue.Error, context="My context.")]
@@ -406,7 +419,8 @@ class TestDocument:
 
         assert output == textwrap.dedent(
             """            {
-              "$schema": "https://raw.githubusercontent.com/gt-csse/RepoAuditorWeb/main/src/RepoAuditorWeb/schemas/json_experience_v4.schema.json",
+              "$schema": "https://raw.githubusercontent.com/gt-csse/RepoAuditorWeb/main/src/RepoAuditorWeb/schemas/json_experience_v5.schema.json",
+              "created": "2026-11-30T18:45:22Z",
               "error": null,
               "repositories": [
                 {
@@ -452,6 +466,14 @@ class TestDocument:
         )
 
     # ----------------------------------------------------------------------
+    def test_CreatedIsCurrentUtcTime(self):
+        before = datetime.now(UTC).replace(microsecond=0)
+        created = datetime.strptime(_ExecuteDocument([])["created"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+        after = datetime.now(UTC)
+
+        assert before <= created <= after
+
+    # ----------------------------------------------------------------------
     # The status output is written to stderr, so a blank line separates it from the document when
     # both are displayed together.
     def test_StatusOutputSeparator(self):
@@ -459,6 +481,7 @@ class TestDocument:
 
     # ----------------------------------------------------------------------
     # The document is valid however the run ends, so that a consumer can always parse it.
+    @pytest.mark.usefixtures("fixed_created")
     def test_Error(self):
         with mock.patch(
             "RepoAuditorWeb.json_experience.InvokeForEachRepository",
@@ -467,7 +490,8 @@ class TestDocument:
             document = _ExecuteDocument([], expected_exception=RuntimeError)
 
         assert document == {
-            "$schema": "https://raw.githubusercontent.com/gt-csse/RepoAuditorWeb/main/src/RepoAuditorWeb/schemas/json_experience_v4.schema.json",
+            "$schema": "https://raw.githubusercontent.com/gt-csse/RepoAuditorWeb/main/src/RepoAuditorWeb/schemas/json_experience_v5.schema.json",
+            "created": "2026-11-30T18:45:22Z",
             "error": "My error.",
             "repositories": [],
         }
@@ -498,7 +522,7 @@ class TestSchema:
     @staticmethod
     def _Validate(document: dict) -> None:
         schema = json.loads(
-            (Path(json_experience.__file__).parent / "schemas" / "json_experience_v4.schema.json").read_text(
+            (Path(json_experience.__file__).parent / "schemas" / "json_experience_v5.schema.json").read_text(
                 encoding="utf-8"
             ),
         )
