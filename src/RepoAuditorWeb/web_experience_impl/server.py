@@ -92,6 +92,8 @@ def CreateApp(  # noqa: PLR0913
             token,
             common=common,
             execute=execute_on_load,
+            display_resolution=display_resolution,
+            display_rationale=display_rationale,
         )
 
     # ----------------------------------------------------------------------
@@ -135,8 +137,6 @@ def CreateApp(  # noqa: PLR0913
                 kwargs={
                     "common_arguments": common_arguments,
                     "evaluate_all": evaluate_all,
-                    "display_resolution": display_resolution,
-                    "display_rationale": display_rationale,
                     "verbose": verbose,
                     "debug": debug,
                 },
@@ -192,8 +192,6 @@ def _Run(  # noqa: PLR0913
     *,
     common_arguments: dict[str, object],
     evaluate_all: bool,
-    display_resolution: bool,
-    display_rationale: bool,
     verbose: bool,
     debug: bool,
 ) -> None:
@@ -225,8 +223,6 @@ def _Run(  # noqa: PLR0913
             {
                 "html": results_html.RenderResults(
                     results,
-                    display_resolution=display_resolution,
-                    display_rationale=display_rationale,
                     verbose=verbose,
                 ),
             },

@@ -19,6 +19,8 @@ def CreatePage(
     *,
     common: FormContainer | None = None,
     execute: bool = False,
+    display_resolution: bool = True,
+    display_rationale: bool = True,
 ) -> str:
     """Create the page that displays the form, the execution output, and the results."""
 
@@ -68,6 +70,10 @@ def CreatePage(
         </section>
         <section id="results-section" hidden>
         <h2>Results</h2>
+        <div class="results-display">
+        <label><input type="checkbox" id="show-resolution"{resolution_checked}>Resolution</label>
+        <label><input type="checkbox" id="show-rationale"{rationale_checked}>Rationale</label>
+        </div>
         <label class="results-order">Sort by
         <select id="results-order">
         <option value="run" selected>Run order</option>
@@ -86,7 +92,13 @@ def CreatePage(
         </body>
         </html>
         """,
-    ).format(style=_STYLE, script=_SCRIPT, config=config)
+    ).format(
+        style=_STYLE,
+        script=_SCRIPT,
+        config=config,
+        resolution_checked=" checked" if display_resolution else "",
+        rationale_checked=" checked" if display_rationale else "",
+    )
 
 
 # ----------------------------------------------------------------------
@@ -474,18 +486,37 @@ _STYLE = textwrap.dedent(
       cursor: auto;
     }
 
-    /* The order sits beside the heading so that it does not push the results down. 'hidden' is
-       excluded since setting 'display' would otherwise reveal the section before there are results. */
-    #results-section:not([hidden]) { display: grid; grid-template-columns: 1fr auto; align-items: baseline; }
+    /* The controls sit beside the heading so that they do not push the results down, and wrap below it
+       when the window is too narrow. 'hidden' is excluded since setting 'display' would otherwise
+       reveal the section before there are results. */
+    #results-section:not([hidden]) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      column-gap: 24px;
+    }
 
-    #results { grid-column: 1 / -1; }
+    #results-section > h2 { flex-grow: 1; }
 
-    .results-order { display: flex; align-items: baseline; gap: 8px; color: var(--muted); }
+    #results { flex-basis: 100%; }
+
+    .results-order { display: flex; align-items: baseline; gap: 8px; color: var(--muted); white-space: nowrap; }
 
     .results-order > select { width: auto; }
 
-    /* Only requirements are sorted, so a failed run or one with nothing to report has nothing to sort. */
-    #results-section:not(:has(.requirement)) .results-order { display: none; }
+    .results-display { display: flex; gap: 16px; color: var(--muted); white-space: nowrap; }
+
+    /* A flex label would take its baseline from the checkbox's bottom edge, raising the text above the
+       order's; laid out inline, the text is the baseline and the checkbox is centered against it. */
+    .results-display > label > input { vertical-align: middle; margin: 0 6px 0 0; }
+
+    /* Only requirements are sorted or have sections to show, so a failed run or one with nothing to
+       report has nothing to control. */
+    #results-section:not(:has(.requirement)) :is(.results-order, .results-display) { display: none; }
+
+    /* Sections are hidden rather than omitted so that showing them again does not require another run. */
+    #results-section:has(#show-resolution:not(:checked)) .resolution,
+    #results-section:has(#show-rationale:not(:checked)) .rationale { display: none; }
 
     table.summary { border-collapse: collapse; margin-bottom: 18px; }
 

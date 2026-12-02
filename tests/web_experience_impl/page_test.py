@@ -646,22 +646,68 @@ def test_ResultsAreReorderedWhenTheOrderChanges():
 
 
 # ----------------------------------------------------------------------
-# The order sits beside the heading, and only once the section is shown.
-def test_ResultsOrderIsBesideTheHeading():
+# The controls sit beside the heading, wrap below it when narrow, and only once the section is shown.
+def test_ResultsControlsAreBesideTheHeading():
     page = CreatePage(_GROUPS, "my_token")
 
     assert (
-        "#results-section:not([hidden]) { display: grid; grid-template-columns: 1fr auto; align-items: baseline; }"
+        textwrap.dedent(
+            """\
+            #results-section:not([hidden]) {
+              display: flex;
+              flex-wrap: wrap;
+              align-items: baseline;
+              column-gap: 24px;
+            }
+            """,
+        )
         in page
     )
-    assert "#results { grid-column: 1 / -1; }" in page
+    assert "#results-section > h2 { flex-grow: 1; }" in page
+    assert "#results { flex-basis: 100%; }" in page
 
 
 # ----------------------------------------------------------------------
-def test_ResultsOrderIsHiddenWithoutRequirements():
+def test_ResultsControlsAreHiddenWithoutRequirements():
     page = CreatePage(_GROUPS, "my_token")
 
-    assert "#results-section:not(:has(.requirement)) .results-order { display: none; }" in page
+    assert (
+        "#results-section:not(:has(.requirement)) :is(.results-order, .results-display) { display: none; }"
+        in page
+    )
+
+
+# ----------------------------------------------------------------------
+def test_DisplayCheckboxesAreCheckedByDefault():
+    page = CreatePage(_GROUPS, "my_token")
+
+    assert (
+        textwrap.dedent(
+            """\
+            <h2>Results</h2>
+            <div class="results-display">
+            <label><input type="checkbox" id="show-resolution" checked>Resolution</label>
+            <label><input type="checkbox" id="show-rationale" checked>Rationale</label>
+            </div>
+            """,
+        )
+        in page
+    )
+
+
+# ----------------------------------------------------------------------
+def test_SectionsAreHiddenByTheirCheckbox():
+    page = CreatePage(_GROUPS, "my_token")
+
+    assert (
+        textwrap.dedent(
+            """\
+            #results-section:has(#show-resolution:not(:checked)) .resolution,
+            #results-section:has(#show-rationale:not(:checked)) .rationale { display: none; }
+            """,
+        )
+        in page
+    )
 
 
 # ----------------------------------------------------------------------

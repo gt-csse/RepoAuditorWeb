@@ -49,7 +49,7 @@ uvx repoauditorweb --url https://github.com/<owner>/<repo> --GitHub-include --Co
 
 ![Customizing the audit in the web experience](https://raw.githubusercontent.com/gt-csse/RepoAuditorWeb/main/docs/images/web_experience.png)
 
-Click `Execute` to run the audit. The results summarize the outcome of each requirement and, for each failure, describe how to resolve it and the rationale behind the requirement's default:
+Click `Execute` to run the audit. The results summarize the outcome of each requirement and, for each failure, describe how to resolve it and the rationale behind the requirement's default. The `Resolution` and `Rationale` checkboxes beside the results show or hide those sections:
 
 ![Results for a repository that does not satisfy the requirements](https://raw.githubusercontent.com/gt-csse/RepoAuditorWeb/main/docs/images/web_experience_results.png)
 
@@ -126,7 +126,7 @@ Every module and requirement contributes command line options; run `repoauditorw
 | `--<Module>-include` | Include a module in the audit. |
 | `--<Module>-<Requirement>-skip` | Skip a requirement. |
 | `--evaluate-all` | Evaluate requirements that would otherwise be suppressed because a parent setting is not enabled. |
-| `--no-resolution`, `--no-rationale` | Omit resolutions or rationales from the results. |
+| `--no-resolution`, `--no-rationale` | Omit resolutions or rationales from the results. In the `web` experience, these flags hide resolutions or rationales rather than omit them, so they can be revealed from the results page. |
 
 `--url`, `--pat`, and `--branch` can also be provided through the environment variables `REPO_AUDITOR_WEB_GITHUB_URL`, `REPO_AUDITOR_WEB_GITHUB_PAT`, and `REPO_AUDITOR_WEB_GITHUB_BRANCH`. They apply to every module that uses them, so modules do not accept their own values for them. The `web` experience displays them in a `Common` section above the modules.
 
