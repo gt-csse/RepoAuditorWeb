@@ -50,7 +50,7 @@ class RequiredApprovalsRequirement(Requirement):
                 int | None,
                 None,
                 OptionInfo(
-                    help="Number of approving reviews required, overriding the value implied by the team size.",
+                    help=f"Number of approving reviews required. Default: {TeamSize.DescribeDefaults(DEFAULT_VALUES)}.",
                     min=0,
                     max=10,
                 ),

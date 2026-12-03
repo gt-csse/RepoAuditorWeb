@@ -125,6 +125,11 @@ def test_GetParameters():
     assert list(parameters.keys()) == ["skip", "value"]
     assert parameters["value"].type == (int | None)
     assert parameters["value"].default is None
+    assert parameters["value"].info is not None
+    assert (
+        parameters["value"].info.help
+        == "Minimum number of reviewing teams the ruleset must name; 0 requires that no teams are named. Default: 0 for 'solo', 0 for 'small', and 1 for 'large' teams."
+    )
 
 
 # ----------------------------------------------------------------------

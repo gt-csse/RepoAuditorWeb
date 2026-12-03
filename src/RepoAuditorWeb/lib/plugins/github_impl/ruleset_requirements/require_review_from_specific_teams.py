@@ -52,7 +52,7 @@ class RequireReviewFromSpecificTeamsRequirement(Requirement):
                 int | None,
                 None,
                 OptionInfo(
-                    help="Minimum number of reviewing teams the ruleset must name, overriding the value implied by the team size; 0 requires that no teams are named.",
+                    help=f"Minimum number of reviewing teams the ruleset must name; 0 requires that no teams are named. Default: {TeamSize.DescribeDefaults(DEFAULT_VALUES)}.",
                     min=0,
                     max=15,
                 ),
