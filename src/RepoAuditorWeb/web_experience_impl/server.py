@@ -5,14 +5,17 @@ import json
 import secrets
 import threading
 
-from pathlib import Path
+from datetime import UTC, datetime
+from pathlib import Path, PurePosixPath
 from typing import Annotated, TYPE_CHECKING
+from urllib.parse import urlparse
 
 from dbrownell_Common.Streams.DoneManager import DoneManager, Flags as DoneManagerFlags
 from fastapi import Body, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 
+from RepoAuditorWeb.json_experience import CreateDocumentContent, CreateRepositoryEntry
 from RepoAuditorWeb.lib import form
 from RepoAuditorWeb.lib.execute import Execute
 from RepoAuditorWeb.web_experience_impl import results_html
@@ -218,6 +221,8 @@ def _Run(  # noqa: PLR0913
         ) as dm:
             results = Execute(dm, modules, arguments, common_arguments, evaluate_all=evaluate_all)
 
+        created = datetime.now(UTC)
+
         sink.Send(
             "results",
             {
@@ -225,6 +230,10 @@ def _Run(  # noqa: PLR0913
                     results,
                     verbose=verbose,
                 ),
+                "content": CreateDocumentContent(
+                    [CreateRepositoryEntry(arguments, common_arguments, results=results)], None, created
+                ),
+                "filename": _CreateExportFilename(common_arguments.get("url"), created),
             },
         )
     except Exception as ex:
@@ -234,6 +243,14 @@ def _Run(  # noqa: PLR0913
         # lock must already be free when that happens.
         lock.release()
         sink.Close()
+
+
+# ----------------------------------------------------------------------
+def _CreateExportFilename(url: object, created: datetime) -> str:
+    name = PurePosixPath(urlparse(url).path).name.removesuffix(".git") if isinstance(url, str) else ""
+
+    # ISO 8601 basic format, as colons are not valid in Windows filenames.
+    return f"{name or 'RepoAuditor'}_Audit_{created:%Y%m%dT%H%M%SZ}.json"
 
 
 # ----------------------------------------------------------------------

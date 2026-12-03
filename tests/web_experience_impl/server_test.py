@@ -3,6 +3,7 @@ import json
 import re
 import threading
 
+from datetime import datetime
 from pathlib import Path
 from typing import cast, override
 
@@ -410,6 +411,33 @@ class TestExecution:
 
         assert len(results) == 1
         assert '<span class="module">MyModule</span>' in results[0]
+
+    # ----------------------------------------------------------------------
+    @pytest.mark.parametrize(
+        ("url", "name"),
+        [
+            ("https://github.com/my_owner/my_repo.git", "my_repo"),
+            ("file:///my/path/my_repo/", "my_repo"),
+            (None, "RepoAuditor"),
+        ],
+    )
+    def test_ResultsAreExportable(self, url, name):
+        module = _CreateModule(evaluate_values=EvaluateValues(EvaluateResultValue.Error))
+        dynamic_parameters = DynamicParameters([module], {"url": TyperParameter(str | None, None)})
+        app = CreateApp([module], dynamic_parameters, {}, {}, _TOKEN)
+
+        event = next(event for event in _Execute(app, {"url": url}) if event["type"] == "results")
+        content = cast("str", event["content"])
+        document = json.loads(content)
+
+        assert content == json.dumps(document, indent=2) + "\n"
+
+        assert [result["requirement"] for result in document["repositories"][0]["results"]] == [
+            "MyRequirement"
+        ]
+
+        created = datetime.strptime(document["created"], "%Y-%m-%dT%H:%M:%SZ")
+        assert event["filename"] == f"{name}_Audit_{created:%Y%m%dT%H%M%SZ}.json"
 
     # ----------------------------------------------------------------------
     # Successful requirements are rendered only when everything was requested.

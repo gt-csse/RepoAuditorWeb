@@ -138,8 +138,18 @@ def _ExecuteRepository(  # noqa: PLR0913
                 return filenames[0] if filenames else None
 
             # ----------------------------------------------------------------------
+            def SaveFile(filename: str, content: str) -> None:
+                # The window does not download files from the page, so it saves them on the page's behalf.
+                result = window.create_file_dialog(webview.FileDialog.SAVE, save_filename=filename)
+                if result:
+                    # Some backends return the path itself rather than a sequence of paths.
+                    Path(result if isinstance(result, str) else result[0]).write_text(
+                        content, encoding="utf-8"
+                    )
 
-            window.expose(SelectFile)
+            # ----------------------------------------------------------------------
+
+            window.expose(SelectFile, SaveFile)
 
             # Debug mode enables the web inspector within the window. The icon is an ICO file because
             # that is the only format the Windows backend loads.
