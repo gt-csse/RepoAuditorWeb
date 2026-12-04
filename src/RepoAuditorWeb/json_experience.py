@@ -126,6 +126,20 @@ def CreateRepositoryEntry(
 
 
 # ----------------------------------------------------------------------
+def CreateDocumentContent(entries: list[dict[str, object]], error: str | None, created: datetime) -> str:
+    """Create the content of the document that holds the entry for each repository."""
+
+    document = {
+        "$schema": _SCHEMA_URI,
+        "created": created.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "error": error,
+        "repositories": entries,
+    }
+
+    return json.dumps(document, indent=_INDENT) + "\n"
+
+
+# ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
 _INDENT = 2
@@ -147,18 +161,7 @@ def _WriteDocument(entries: list[dict[str, object]], error: str | None) -> None:
 
     # The document is the only thing written to stdout (everything that DoneManager produces is
     # written to stderr), so it can be redirected to a file or piped to another process as-is.
-    json.dump(
-        {
-            "$schema": _SCHEMA_URI,
-            "created": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "error": error,
-            "repositories": entries,
-        },
-        sys.stdout,
-        indent=_INDENT,
-    )
-
-    sys.stdout.write("\n")
+    sys.stdout.write(CreateDocumentContent(entries, error, datetime.now(UTC)))
 
 
 # ----------------------------------------------------------------------

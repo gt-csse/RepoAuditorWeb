@@ -1,7 +1,7 @@
 import io
 import re
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from unittest import mock
 
@@ -312,12 +312,46 @@ class TestApp:
     ],
 )
 def test_WindowExposesTheFilePicker(filenames, expected):
-    webview_mock, _, _ = _Invoke([], {})
-
-    window = webview_mock.create_window.return_value
-    (select_file,) = window.expose.call_args.args
+    window, exposed = _InvokeAndGetExposed()
 
     window.create_file_dialog.return_value = filenames
 
-    assert select_file() == expected
+    assert exposed["SelectFile"]() == expected
     window.create_file_dialog.assert_called_once_with(webview.FileDialog.OPEN)
+
+
+# ----------------------------------------------------------------------
+@pytest.mark.parametrize("as_sequence", [True, False])
+def test_WindowExposesTheFileSaver(tmp_path, as_sequence):
+    window, exposed = _InvokeAndGetExposed()
+
+    filename = tmp_path / "my_file.json"
+    window.create_file_dialog.return_value = (str(filename),) if as_sequence else str(filename)
+
+    exposed["SaveFile"]("my_default.json", "my content")
+
+    window.create_file_dialog.assert_called_once_with(
+        webview.FileDialog.SAVE, save_filename="my_default.json"
+    )
+    assert filename.read_text(encoding="utf-8") == "my content"
+
+
+# ----------------------------------------------------------------------
+def test_WindowFileSaverCancelled():
+    window, exposed = _InvokeAndGetExposed()
+
+    window.create_file_dialog.return_value = None
+
+    with mock.patch("RepoAuditorWeb.web_experience.Path") as path_mock:
+        exposed["SaveFile"]("my_default.json", "my content")
+
+    assert path_mock.call_count == 0
+
+
+# ----------------------------------------------------------------------
+def _InvokeAndGetExposed() -> tuple[mock.MagicMock, dict[str, Callable[..., object]]]:
+    webview_mock, _, _ = _Invoke([], {})
+
+    window = webview_mock.create_window.return_value
+
+    return window, {func.__name__: func for func in window.expose.call_args.args}

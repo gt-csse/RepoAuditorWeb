@@ -70,16 +70,18 @@ def CreatePage(
         </section>
         <section id="results-section" hidden>
         <h2>Results</h2>
-        <div class="results-display">
+        <button type="button" id="export" hidden>Export JSON</button>
+        <div class="results-filters" role="group" aria-labelledby="results-filters-title">
+        <span id="results-filters-title">Filters</span>
         <label><input type="checkbox" id="show-resolution"{resolution_checked}>Resolution</label>
         <label><input type="checkbox" id="show-rationale"{rationale_checked}>Rationale</label>
-        </div>
         <label class="results-order">Sort by
         <select id="results-order">
         <option value="run" selected>Run order</option>
         <option value="result_value">Kind</option>
         </select>
         </label>
+        </div>
         <div id="results"></div>
         </section>
         </div>
@@ -434,7 +436,20 @@ _STYLE = textwrap.dedent(
     }
 
     button#reset,
+    button#export,
     .file-path > button { background: transparent; color: var(--fg); border-color: var(--border); }
+
+    button#export {
+      padding: 3px 10px;
+      background: linear-gradient(color-mix(in srgb, var(--fg) 4%, var(--bg)), color-mix(in srgb, var(--fg) 12%, var(--bg)));
+      box-shadow: 0 1px 2px rgb(0 0 0 / 0.2), inset 0 1px 0 rgb(255 255 255 / 0.12);
+      font-weight: normal;
+    }
+
+    button#export:active {
+      background: color-mix(in srgb, var(--fg) 12%, var(--bg));
+      box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.2);
+    }
 
     .file-path { display: flex; gap: 8px; }
 
@@ -486,33 +501,45 @@ _STYLE = textwrap.dedent(
       cursor: auto;
     }
 
-    /* The controls sit beside the heading so that they do not push the results down, and wrap below it
-       when the window is too narrow. 'hidden' is excluded since setting 'display' would otherwise
-       reveal the section before there are results. */
-    #results-section:not([hidden]) {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      column-gap: 24px;
-    }
+    /* Setting 'display' overrides the 'hidden' attribute, so the row only applies once the section is shown. */
+    #results-section:not([hidden]) { display: flex; flex-wrap: wrap; align-items: baseline; }
 
     #results-section > h2 { flex-grow: 1; }
 
     #results { flex-basis: 100%; }
 
-    .results-order { display: flex; align-items: baseline; gap: 8px; color: var(--muted); white-space: nowrap; }
+    /* The filters sit within the results, which allow selection, but are controls rather than content. */
+    .results-filters {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      column-gap: 16px;
+      width: fit-content;
+      margin-bottom: 18px;
+      padding: 8px 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--panel);
+      color: var(--muted);
+      white-space: nowrap;
+      -webkit-user-select: none;
+      user-select: none;
+      cursor: default;
+    }
+
+    #results-filters-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; }
+
+    .results-order { display: flex; align-items: baseline; gap: 8px; }
 
     .results-order > select { width: auto; }
 
-    .results-display { display: flex; gap: 16px; color: var(--muted); white-space: nowrap; }
-
     /* A flex label would take its baseline from the checkbox's bottom edge, raising the text above the
        order's; laid out inline, the text is the baseline and the checkbox is centered against it. */
-    .results-display > label > input { vertical-align: middle; margin: 0 6px 0 0; }
+    .results-filters > label > input { vertical-align: middle; margin: 0 6px 0 0; }
 
     /* Only requirements are sorted or have sections to show, so a failed run or one with nothing to
        report has nothing to control. */
-    #results-section:not(:has(.requirement)) :is(.results-order, .results-display) { display: none; }
+    #results-section:not(:has(.requirement)) .results-filters { display: none; }
 
     /* Sections are hidden rather than omitted so that showing them again does not require another run. */
     #results-section:has(#show-resolution:not(:checked)) .resolution,
@@ -740,7 +767,10 @@ _SCRIPT = textwrap.dedent(
     let outputTailText = "";
     const resultsSection = document.getElementById("results-section");
     const results = document.getElementById("results");
+    const resultsFilters = document.querySelector(".results-filters");
     const resultsOrder = document.getElementById("results-order");
+    const exportButton = document.getElementById("export");
+    let exportFile = null;
     // Results arrive in the order they ran, which is recorded so that it can be restored after
     // sorting by result value.
     let runOrder = [];
@@ -1051,6 +1081,7 @@ _SCRIPT = textwrap.dedent(
       output.replaceChildren(outputTail);
       resultsSection.hidden = true;
       results.textContent = "";
+      exportButton.hidden = true;
 
       RefreshResetButton();
     }
@@ -1136,12 +1167,36 @@ _SCRIPT = textwrap.dedent(
       return config.result_values.findIndex((value) => requirement.classList.contains(value));
     }
 
-    function ShowResults(html) {
+    function ShowResults(message) {
       resultsSection.hidden = false;
-      results.innerHTML = html;
+      results.innerHTML = message.html;
+      // The filters sit above the requirements they show and sort, apart from the export, which they do
+      // not affect. Replacing the results detaches them, so they are reinserted after every run.
+      results.querySelector("table.summary").after(resultsFilters);
       runOrder = [...results.querySelectorAll(":scope > .requirement")];
 
+      exportFile = { content: message.content, filename: message.filename };
+      exportButton.hidden = false;
+
       OrderResults();
+    }
+
+    // pywebview cannot download files.
+    function ExportResults() {
+      if (window.pywebview?.api) {
+        // An alert keeps the results visible so the export can be retried.
+        window.pywebview.api
+          .SaveFile(exportFile.filename, exportFile.content)
+          .catch((error) => alert(`The results could not be exported.\\n\\n${error.message}`));
+        return;
+      }
+
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([exportFile.content], { type: "application/json" }));
+      link.download = exportFile.filename;
+      link.click();
+      // Revoking synchronously can cancel the download in some browsers.
+      setTimeout(() => URL.revokeObjectURL(link.href));
     }
 
     // The sort is stable, so requirements of the same result value remain in the order they ran.
@@ -1178,7 +1233,7 @@ _SCRIPT = textwrap.dedent(
           // progress by moving the text beneath the pointer.
           if (atBottom && !IsSelectingOutput()) output.scrollTop = output.scrollHeight;
         } else if (message.type === "results") {
-          ShowResults(message.html);
+          ShowResults(message);
         } else if (message.type === "error") {
           ShowError(message.message);
         } else if (message.type === "done") {
@@ -1248,6 +1303,7 @@ _SCRIPT = textwrap.dedent(
     executeButton.addEventListener("click", Execute);
     resetButton.addEventListener("click", Reset);
     resultsOrder.addEventListener("change", OrderResults);
+    exportButton.addEventListener("click", ExportResults);
     form.addEventListener("change", RefreshExecuteButton);
 
     // The share of the form the column may claim depends on how wide the form is.

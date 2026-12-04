@@ -49,7 +49,7 @@ uvx repoauditorweb --url https://github.com/<owner>/<repo> --GitHub-include --Co
 
 ![Customizing the audit in the web experience](https://raw.githubusercontent.com/gt-csse/RepoAuditorWeb/main/docs/images/web_experience.png)
 
-Click `Execute` to run the audit. The results summarize the outcome of each requirement and, for each failure, describe how to resolve it and the rationale behind the requirement's default. The `Resolution` and `Rationale` checkboxes beside the results show or hide those sections:
+Click `Execute` to run the audit. The results summarize the outcome of each requirement and, for each failure, describe how to resolve it and the rationale behind the requirement's default. The `Export JSON` button beside the heading saves the results as the document described in [JSON Output](#json-output), and the `Filters` beneath the summary show or hide those sections and choose the order of the results:
 
 ![Results for a repository that does not satisfy the requirements](https://raw.githubusercontent.com/gt-csse/RepoAuditorWeb/main/docs/images/web_experience_results.png)
 
@@ -112,7 +112,7 @@ The `json` experience writes a single document with an entry for each audited re
 
 Once auditing begins, the document is valid however the run ends; a failure before auditing begins (such as an invalid wildcard url) is reported as an error and no document is written. The top-level `error` describes a failure that stopped the run (such as an interruption), in which case `repositories` contains the repositories audited before it; a repository's `error` describes a failure while auditing it, in which case its `summary` and `results` are `null`. The PAT is never included in the document.
 
-Every result is included, not only failures. `resolution` and `rationale` are `null` when omitted via `--no-resolution` or `--no-rationale`.
+Every result is included, not only failures. `resolution` and `rationale` are `null` when omitted via `--no-resolution` or `--no-rationale`. When exported from the `web` experience, they are still included in the report, as those flags only hide them on the results page.
 
 #### Options
 Every module and requirement contributes command line options; run `repoauditorweb --help` for the complete list. Common options include:

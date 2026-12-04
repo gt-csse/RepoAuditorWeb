@@ -138,6 +138,7 @@ def test_ResetClearsTheGeneratedContent():
               output.replaceChildren(outputTail);
               resultsSection.hidden = true;
               results.textContent = "";
+              exportButton.hidden = true;
 
               RefreshResetButton();
             }
@@ -616,7 +617,6 @@ def test_ResultsOrderDefaultsToRunOrder():
             <option value="result_value">Kind</option>
             </select>
             </label>
-            <div id="results"></div>
             """,
         )
         in page
@@ -635,7 +635,17 @@ def test_ResultValuesAreOrderedByAttentionNeeded():
 def test_ResultsAreOrderedWhenTheyArrive():
     page = CreatePage(_GROUPS, "my_token")
 
-    assert 'if (message.type === "results") {\n      ShowResults(message.html);' in page
+    assert 'if (message.type === "results") {\n      ShowResults(message);' in page
+
+
+# ----------------------------------------------------------------------
+def test_ExportFailureIsReported():
+    page = CreatePage(_GROUPS, "my_token")
+
+    assert (
+        "      .catch((error) => alert(`The results could not be exported.\\n\\n${error.message}`));\n"
+        in page
+    )
 
 
 # ----------------------------------------------------------------------
@@ -646,35 +656,39 @@ def test_ResultsAreReorderedWhenTheOrderChanges():
 
 
 # ----------------------------------------------------------------------
-# The controls sit beside the heading, wrap below it when narrow, and only once the section is shown.
-def test_ResultsControlsAreBesideTheHeading():
+def test_ExportIsBesideTheHeading():
+    page = CreatePage(_GROUPS, "my_token")
+
+    assert '<h2>Results</h2>\n<button type="button" id="export" hidden>Export JSON</button>\n' in page
+
+
+# ----------------------------------------------------------------------
+def test_FiltersAreGrouped():
     page = CreatePage(_GROUPS, "my_token")
 
     assert (
         textwrap.dedent(
             """\
-            #results-section:not([hidden]) {
-              display: flex;
-              flex-wrap: wrap;
-              align-items: baseline;
-              column-gap: 24px;
-            }
+            <div class="results-filters" role="group" aria-labelledby="results-filters-title">
+            <span id="results-filters-title">Filters</span>
             """,
         )
         in page
     )
-    assert "#results-section > h2 { flex-grow: 1; }" in page
-    assert "#results { flex-basis: 100%; }" in page
+
+
+# ----------------------------------------------------------------------
+def test_FiltersAreBeneathTheSummary():
+    page = CreatePage(_GROUPS, "my_token")
+
+    assert '\n  results.querySelector("table.summary").after(resultsFilters);\n' in page
 
 
 # ----------------------------------------------------------------------
 def test_ResultsControlsAreHiddenWithoutRequirements():
     page = CreatePage(_GROUPS, "my_token")
 
-    assert (
-        "#results-section:not(:has(.requirement)) :is(.results-order, .results-display) { display: none; }"
-        in page
-    )
+    assert "#results-section:not(:has(.requirement)) .results-filters { display: none; }" in page
 
 
 # ----------------------------------------------------------------------
@@ -684,11 +698,8 @@ def test_DisplayCheckboxesAreCheckedByDefault():
     assert (
         textwrap.dedent(
             """\
-            <h2>Results</h2>
-            <div class="results-display">
             <label><input type="checkbox" id="show-resolution" checked>Resolution</label>
             <label><input type="checkbox" id="show-rationale" checked>Rationale</label>
-            </div>
             """,
         )
         in page
