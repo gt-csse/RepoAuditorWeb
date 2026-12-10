@@ -87,6 +87,10 @@ def CreatePage(
         </div>
         </main>
         <div id="link-status" hidden></div>
+        <div id="toast" role="status" hidden>
+        <button type="button" id="toast-go" title="Go to the output"><span id="toast-text"></span></button>
+        <button type="button" id="toast-close" aria-label="Close">&times;</button>
+        </div>
         <script id="config" type="application/json">{config}</script>
         <script>
         {script}
@@ -747,6 +751,58 @@ _STYLE = textwrap.dedent(
       text-overflow: ellipsis;
       pointer-events: none;
     }
+
+    /* A run often ends out of sight, so the toast is pinned to the window rather than the page, clear
+       of the buttons held at the bottom of the window and above everything that stays in view. The
+       offset is the buttons' 62px bar plus a 14px gap. */
+    #toast:not([hidden]) {
+      position: fixed;
+      bottom: 76px;
+      left: 0;
+      right: 0;
+      width: fit-content;
+      margin-inline: auto;
+      z-index: 3;
+      display: flex;
+      align-items: center;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--bg);
+      box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+    }
+
+    /* The outcome text in the toast is itself the link to the output, so it needs no separate button. */
+    #toast-go {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 4px 6px 8px;
+      background: transparent;
+      color: var(--fg);
+      font-weight: 500;
+    }
+
+    #toast-go::before {
+      content: var(--toast-icon);
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--toast-color);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 20px;
+      text-align: center;
+    }
+
+    #toast-go::after { content: "\\2193"; color: var(--muted); }
+    #toast.reached #toast-go::after { content: none; }
+
+    #toast.error { --toast-color: var(--error); --toast-icon: "\\2715"; }
+    #toast.warning { --toast-color: var(--warning); --toast-icon: "!"; }
+    #toast.success { --toast-color: var(--success); --toast-icon: "\\2713"; }
+
+    #toast-close { padding: 4px 10px 4px 6px; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; }
     """,
 )
 
@@ -775,6 +831,17 @@ _SCRIPT = textwrap.dedent(
     // sorting by result value.
     let runOrder = [];
     const linkStatus = document.getElementById("link-status");
+
+    // Null until the results arrive; a run that ends without them is reported as having errors.
+    let runResult = null;
+
+    const outcomeText = { error: "Done with errors", warning: "Done with warnings", success: "Done" };
+
+    const toastMilliseconds = 5000;
+    let toastTimer;
+    const toast = document.getElementById("toast");
+    const toastGo = document.getElementById("toast-go");
+    const toastText = document.getElementById("toast-text");
 
     // Every control is registered with a reader so that collecting the arguments does not depend on
     // the type of control that was created for a field.
@@ -1082,6 +1149,7 @@ _SCRIPT = textwrap.dedent(
       resultsSection.hidden = true;
       results.textContent = "";
       exportButton.hidden = true;
+      HideToast();
 
       RefreshResetButton();
     }
@@ -1107,9 +1175,20 @@ _SCRIPT = textwrap.dedent(
     function SetRunning(running) {
       if (running) {
         executeButton.disabled = true;
+        runResult = null;
         status.classList.remove("error");
         status.textContent = "Executing...";
-      } else RefreshExecuteButton();
+      } else {
+        const outcome = runResult === null || runResult < 0 ? "error" : runResult > 0 ? "warning" : "success";
+        toast.className = outcome;
+        toastText.textContent = outcomeText[outcome];
+        toast.hidden = false;
+        // A timer left by an earlier run would otherwise cut this toast short.
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(HideToast, toastMilliseconds);
+        RefreshToast();
+        RefreshExecuteButton();
+      }
 
       for (const element of form.elements) element.disabled = running;
 
@@ -1220,6 +1299,15 @@ _SCRIPT = textwrap.dedent(
       outputSection.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
     }
 
+    function HideToast() {
+      toast.hidden = true;
+    }
+
+    // The arrow shows while the end of the output is below the window.
+    function RefreshToast() {
+      toast.classList.toggle("reached", output.getBoundingClientRect().bottom <= innerHeight);
+    }
+
     function Stream() {
       const source = new EventSource(`/api/stream?token=${encodeURIComponent(config.token)}`);
 
@@ -1234,6 +1322,9 @@ _SCRIPT = textwrap.dedent(
           if (atBottom && !IsSelectingOutput()) output.scrollTop = output.scrollHeight;
         } else if (message.type === "results") {
           ShowResults(message);
+          // The result reports errors as negative and warnings as positive, as the exit code does on
+          // the command line.
+          runResult = message.result;
         } else if (message.type === "error") {
           ShowError(message.message);
         } else if (message.type === "done") {
@@ -1305,6 +1396,16 @@ _SCRIPT = textwrap.dedent(
     resultsOrder.addEventListener("change", OrderResults);
     exportButton.addEventListener("click", ExportResults);
     form.addEventListener("change", RefreshExecuteButton);
+
+    // The page does not move when a run ends, so the toast offers a way to its output.
+    toastGo.addEventListener("click", () => {
+      HideToast();
+      ScrollToOutput();
+    });
+    document.getElementById("toast-close").addEventListener("click", HideToast);
+
+    window.addEventListener("scroll", RefreshToast, { passive: true });
+    window.addEventListener("resize", RefreshToast);
 
     // The share of the form the column may claim depends on how wide the form is.
     window.addEventListener("resize", RefreshLabelWidth);

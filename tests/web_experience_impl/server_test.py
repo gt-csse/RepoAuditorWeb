@@ -440,6 +440,23 @@ class TestExecution:
         assert event["filename"] == f"{name}_Audit_{created:%Y%m%dT%H%M%SZ}.json"
 
     # ----------------------------------------------------------------------
+    # The page reports whether the run had errors from the result code that accompanies the results,
+    # which is negative for errors and positive for warnings.
+    @pytest.mark.parametrize(
+        ("result_value", "expected"),
+        [
+            (EvaluateResultValue.Success, 0),
+            (EvaluateResultValue.Warning, 1),
+            (EvaluateResultValue.Error, -1),
+        ],
+    )
+    def test_ResultCodeIsSent(self, result_value, expected):
+        module = _CreateModule(evaluate_values=EvaluateValues(result_value))
+        app = CreateApp([module], DynamicParameters([module]), {}, {}, _TOKEN)
+
+        assert [event["result"] for event in _Execute(app, {}) if event["type"] == "results"] == [expected]
+
+    # ----------------------------------------------------------------------
     # Successful requirements are rendered only when everything was requested.
     def test_Verbose(self):
         module = _CreateModule()

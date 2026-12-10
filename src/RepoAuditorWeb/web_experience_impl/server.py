@@ -226,6 +226,9 @@ def _Run(  # noqa: PLR0913
         sink.Send(
             "results",
             {
+                # The page reports whether the run had errors, which the rendered results do not
+                # convey when they omit the requirements that failed to evaluate.
+                "result": dm.result,
                 "html": results_html.RenderResults(
                     results,
                     verbose=verbose,
