@@ -139,6 +139,7 @@ def test_ResetClearsTheGeneratedContent():
               resultsSection.hidden = true;
               results.textContent = "";
               exportButton.hidden = true;
+              HideToast();
 
               RefreshResetButton();
             }
@@ -246,6 +247,63 @@ def test_ExecuteScrollsToTheOutput():
         "#run:has(> #output-section:not([hidden])) { min-height: calc(100vh - var(--header-clearance)); }"
         in page
     )
+
+
+# ----------------------------------------------------------------------
+# The page does not scroll to the results, so the outcome of a run is reported in a toast that
+# stays where it can be seen.
+def test_RunOutcomeIsShownInAToast():
+    page = CreatePage(_GROUPS, "my_token")
+
+    assert '<div id="toast" role="status" hidden>' in page
+    assert (
+        textwrap.dedent(
+            """\
+            function SetRunning(running) {
+              if (running) {
+                executeButton.disabled = true;
+                runResult = null;
+                status.classList.remove("error");
+                status.textContent = "Executing...";
+              } else {
+                const outcome = runResult === null || runResult < 0 ? "error" : runResult > 0 ? "warning" : "success";
+                toast.className = outcome;
+                toastText.textContent = outcomeText[outcome];
+                toast.hidden = false;
+                // A timer left by an earlier run would otherwise cut this toast short.
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(HideToast, toastMilliseconds);
+                RefreshToast();
+                RefreshExecuteButton();
+              }
+            """
+        )
+        in page
+    )
+    assert "const toastMilliseconds = 5000;" in page
+    assert (
+        "#toast:not([hidden]) {\n  position: fixed;\n  bottom: 76px;\n  left: 0;\n  right: 0;\n  width: fit-content;\n  margin-inline: auto;\n  z-index: 3;\n"
+        in page
+    )
+
+
+# ----------------------------------------------------------------------
+# The outcome reported by the toast follows the result code that accompanies the results; a run that
+# ends without one is reported as having errors.
+def test_RunOutcomeFollowsTheResult():
+    page = CreatePage(_GROUPS, "my_token")
+
+    assert "let runResult = null;\n" in page
+    assert "runResult = message.result;\n" in page
+    assert (
+        'const outcomeText = { error: "Done with errors", warning: "Done with warnings", success: "Done" };'
+        in page
+    )
+    assert (
+        '#toast.error { --toast-color: var(--error); --toast-icon: "\\2715"; }\n'
+        '#toast.warning { --toast-color: var(--warning); --toast-icon: "!"; }\n'
+        '#toast.success { --toast-color: var(--success); --toast-icon: "\\2713"; }\n'
+    ) in page
 
 
 # ----------------------------------------------------------------------
@@ -791,3 +849,57 @@ def test_SwitchIsAnnounced():
 
     assert 'input.setAttribute("role", "switch");' in page
     assert 'input.setAttribute("aria-label", input.title);' in page
+
+
+# ----------------------------------------------------------------------
+# The page does not move when a run ends, so clicking the outcome in the toast returns to its output.
+def test_ToastScrollsToTheOutput():
+    page = CreatePage(_GROUPS, "my_token")
+
+    assert (
+        '<button type="button" id="toast-go" title="Go to the output"><span id="toast-text"></span></button>'
+        in page
+    )
+    assert '#toast-go::after { content: "\\2193"; color: var(--muted); }' in page
+    assert (
+        textwrap.dedent(
+            """\
+            toastGo.addEventListener("click", () => {
+              HideToast();
+              ScrollToOutput();
+            });
+            """
+        )
+        in page
+    )
+
+
+# ----------------------------------------------------------------------
+# The toast shows an arrow while the end of the output is below the window.
+def test_ToastFollowsTheOutputPosition():
+    page = CreatePage(_GROUPS, "my_token")
+
+    assert "#toast.reached #toast-go::after { content: none; }" in page
+    assert (
+        textwrap.dedent(
+            """\
+            function RefreshToast() {
+              toast.classList.toggle("reached", output.getBoundingClientRect().bottom <= innerHeight);
+            }
+            """
+        )
+        in page
+    )
+    assert (
+        'window.addEventListener("scroll", RefreshToast, { passive: true });\n'
+        'window.addEventListener("resize", RefreshToast);\n'
+    ) in page
+
+
+# ----------------------------------------------------------------------
+# The toast can be closed before it closes on its own, without leaving the page's position.
+def test_ToastCanBeClosed():
+    page = CreatePage(_GROUPS, "my_token")
+
+    assert '<button type="button" id="toast-close" aria-label="Close">&times;</button>' in page
+    assert 'document.getElementById("toast-close").addEventListener("click", HideToast);' in page
