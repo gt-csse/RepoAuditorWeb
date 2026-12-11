@@ -146,18 +146,45 @@ uvx repoauditorweb --config audit.yaml
 ```
 
 #### PAT Permissions
-A GitHub [Personal Access Token (PAT)](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) is not required to audit public repositories, but GitHub only reports some settings to callers with elevated access. Requirements that cannot see a setting produce a warning without a PAT, and an error when the PAT lacks the necessary permissions.
+A GitHub [Personal Access Token (PAT)](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) is not required to audit public repositories, but GitHub only reports some settings to callers with elevated access. A token can only see what its owner's role on the repository allows, regardless of the token's permissions. Requirements that evaluate these settings report a warning when no PAT is provided, and an error when the PAT lacks the necessary permissions or its owner has a lower role than the one listed below.
 
-| Module | Data | Fine-grained token permission | Repository role |
+| Module | Data | Fine-grained token permission | Required repository role |
 | --- | --- | --- | --- |
 | `GitHub` | Repository, branch, and ruleset information | `Metadata: Read` | Read |
-| `GitHub` | Merge, auto-merge, branch deletion, and commit message settings | `Contents: Read and write` | Write |
+| `GitHub` | Merge, auto-merge, branch update, branch deletion, and commit message settings | `Contents: Read and write` | Write |
 | `GitHub` | Secret protection, push protection, and Dependabot security updates | `Administration: Read` | Admin |
 | `GitHub` | Classic branch protection rules | `Administration: Read` | Admin |
 | `CommunityStandards`, `JOSS`, `ScientificSoftware` | Repository contents (private repositories only) | `Contents: Read` | Read |
 | `JOSS` | Repository, commit, and contributor information | `Metadata: Read` | Read |
 
-A fine-grained token must also list the audited repository among those it can access. A classic token requires the `repo` scope; the token's owner must still hold the repository role listed above.
+These requirements need the Write or Admin role:
+
+- **Write:** `AllowMergeCommits`, `AllowSquashMerging`, `AllowRebaseMerging`, `AllowAutoMerge`, `AlwaysSuggestUpdatingPullRequestBranches`, `AutomaticallyDeleteHeadBranches`, `MergeCommitMessage`, `SquashCommitMessage`
+- **Admin:** `SecretProtection`, `PushProtection`, `DependabotSecurityUpdates`, `EnsureBranchProtectionsAreNotUsed`
+
+##### Creating a Fine-Grained Token
+Use a fine-grained token for your own repositories and for organizations you are a member of; its access can be limited to the repositories you audit. Follow GitHub's steps for [creating a fine-grained personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token), and:
+
+1. Set the resource owner to the account or organization that owns the repositories. An organization may require an administrator to approve the token; until then, it can only read public resources.
+2. Give it access to each repository you audit, or to all of the owner's repositories when auditing with `/*`. Private repositories it cannot access are not audited.
+3. Grant these permissions:
+   - `Metadata: Read`
+   - `Contents: Read and write` (`Read` is enough if you don't need the Write requirements)
+   - `Administration: Read`, only to evaluate the Admin requirements
+
+##### If a Fine-Grained Token Isn't Working
+A fine-grained token cannot reach a repository that is:
+
+- private and owned by another user
+- owned by an organization in which you are an outside collaborator
+- owned by an organization that blocks fine-grained tokens
+
+Visit [Classic Tokens](https://github.com/gt-csse/RepoAuditorWeb/blob/main/docs/classic_token.md) to audit these repositories with a classic token instead.
+
+##### Forks
+- `CommunityStandards`, `JOSS`, and `ScientificSoftware` evaluate the fork's contents and commits, which match upstream's only if the fork is synced.
+- `JOSS` evaluates the fork's creation date, so `PublicHistory` may fail for a recently created fork.
+- `GitHub` evaluates the fork's own settings rather than upstream's. Branch protection rules and branch rulesets are not copied to a fork. GitHub also disables issues on forks by default, which affects the `Issues` requirements of the `GitHub` and `JOSS` modules.
 
 <!-- Content below this delimiter will be copied to the generated README.md file. DO NOT REMOVE THIS COMMENT, as it will cause regeneration to fail. -->
 
@@ -191,6 +218,7 @@ Additional information can be found at these locations.
 | --- | --- | --- |
 | Code of Conduct | [CODE_OF_CONDUCT.md](https://github.com/gt-csse/RepoAuditorWeb/blob/main/CODE_OF_CONDUCT.md) | Information about the norms, rules, and responsibilities we adhere to when participating in this open source community. |
 | Contributing | [CONTRIBUTING.md](https://github.com/gt-csse/RepoAuditorWeb/blob/main/CONTRIBUTING.md) | Information about contributing to this project. |
+| Classic Tokens | [docs/classic_token.md](https://github.com/gt-csse/RepoAuditorWeb/blob/main/docs/classic_token.md) | Information about auditing with a classic token when a fine-grained token cannot reach the repository. |
 | Custom Modules | [docs/custom_modules.md](https://github.com/gt-csse/RepoAuditorWeb/blob/main/docs/custom_modules.md) | Information about defining custom modules in separate packages. |
 | Development | [DEVELOPMENT.md](https://github.com/gt-csse/RepoAuditorWeb/blob/main/DEVELOPMENT.md) | Information about development activities involved in making changes to this project. |
 | Governance | [GOVERNANCE.md](https://github.com/gt-csse/RepoAuditorWeb/blob/main/GOVERNANCE.md) | Information about how this project is governed. |
