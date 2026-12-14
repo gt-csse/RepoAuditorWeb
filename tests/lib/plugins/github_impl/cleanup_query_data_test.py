@@ -4,6 +4,7 @@ from RepoAuditorWeb.lib.plugins.github_impl.classic_branch_protection_query impo
     ClassicBranchProtectionQuery,
 )
 from RepoAuditorWeb.lib.plugins.github_impl.default_branch_query import DefaultBranchQuery
+from RepoAuditorWeb.lib.plugins.github_impl.license_query import LicenseQuery
 from RepoAuditorWeb.lib.plugins.github_impl.ruleset_query import RulesetQuery
 from RepoAuditorWeb.lib.plugins.github_impl.standard_query import StandardQuery
 
@@ -14,7 +15,7 @@ from conftest import FakeGitHubSession
 # GitHub queries only hold API responses, so there is nothing to release and the data must be left intact.
 @pytest.mark.parametrize(
     "query_type",
-    [ClassicBranchProtectionQuery, DefaultBranchQuery, RulesetQuery, StandardQuery],
+    [ClassicBranchProtectionQuery, DefaultBranchQuery, LicenseQuery, RulesetQuery, StandardQuery],
 )
 def test_CleanupQueryDataPreservesData(query_type):
     response: dict[str, object] = {"description": "My description."}
@@ -30,7 +31,7 @@ def test_CleanupQueryDataPreservesData(query_type):
 # The session is owned by the module and shared by its queries, so the module releases it.
 @pytest.mark.parametrize(
     "query_type",
-    [ClassicBranchProtectionQuery, DefaultBranchQuery, RulesetQuery, StandardQuery],
+    [ClassicBranchProtectionQuery, DefaultBranchQuery, LicenseQuery, RulesetQuery, StandardQuery],
 )
 def test_SessionIsNotClosed(query_type):
     session = FakeGitHubSession(
@@ -38,6 +39,7 @@ def test_SessionIsNotClosed(query_type):
             "": (200, {"default_branch": "main"}),
             "branches/main": (200, {"protected": False}),
             "rules/branches/main": (200, []),
+            "license?ref=main": (404, None),
         },
     )
 

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from typing import override
+from urllib.parse import urlencode
 
 import pytest
 import requests
@@ -168,7 +169,7 @@ def pat_filename(tmp_path) -> str:
 
 # ----------------------------------------------------------------------
 class FakeGitHubSession:
-    """Stands in for the GitHub session by returning a canned response for each relative url."""
+    """Stands in for the GitHub session by returning a canned response for each relative url, including its query string."""
 
     # ----------------------------------------------------------------------
     def __init__(self, responses: dict[str, tuple[int, object]]) -> None:
@@ -181,7 +182,10 @@ class FakeGitHubSession:
         self.closed = True
 
     # ----------------------------------------------------------------------
-    def get(self, url: str) -> requests.Response:
+    def get(self, url: str, params: dict[str, object] | None = None) -> requests.Response:
+        if params:
+            url = f"{url}?{urlencode(params)}"
+
         self.requested_urls.append(url)
 
         status_code, payload = self.responses[url]

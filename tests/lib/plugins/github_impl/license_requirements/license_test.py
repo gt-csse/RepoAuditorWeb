@@ -2,7 +2,8 @@ import textwrap
 
 import pytest
 
-from RepoAuditorWeb.lib.plugins.github_impl.standard_requirements.license import LicenseRequirement
+from RepoAuditorWeb.lib.plugins.github_impl.license_requirements.license import LicenseRequirement
+from RepoAuditorWeb.lib.plugins.shared.github_license import GetUndetectableLicenseContext
 from RepoAuditorWeb.lib.plugins.shared.github_session import GitHubSession
 from RepoAuditorWeb.lib.requirement import EvaluateResult, EvaluateResultValue
 
@@ -51,16 +52,40 @@ def _CreateModule(requirement: LicenseRequirement) -> MyModule:
 
 # ----------------------------------------------------------------------
 def _Evaluate(
-    response: dict,
+    license_info: dict | None,
     acceptable_values: list[str] | None = None,
     url: str = "https://github.com/gt-csse/RepoAuditorWeb",
+    repository: dict[str, object] | None = None,
+    branch: str = "develop",
 ) -> EvaluateResult:
     requirement = LicenseRequirement()
 
     return requirement.Evaluate(
         _CreateModule(requirement),
-        {"response": response, "session": GitHubSession(url, None)},
+        {
+            "repository": repository or {"default_branch": "develop", "license": None},
+            "license": license_info,
+            "branch": branch,
+            "session": GitHubSession(url, None),
+        },
         {"skip": False, "value": ["MIT License"] if acceptable_values is None else acceptable_values},
+    )
+
+
+# ----------------------------------------------------------------------
+def _ExpectedResolution(branch: str, branch_url: str, licenses: str = "'MIT License'") -> str:
+    return textwrap.dedent(
+        f"""\
+        1) Open the repository's [`{branch}`]({branch_url}) branch.
+        2) Add or replace the repository's `LICENSE` file with the text of one of these licenses: {licenses}.
+        3) Commit the change to the `{branch}` branch.
+
+        GitHub detects the license from the `LICENSE` file's contents, so the file must contain
+        the license text verbatim.
+
+        See [Licensing a repository]({_DOCUMENTATION_URL})
+        for more information.
+        """,
     )
 
 
@@ -87,7 +112,7 @@ def test_GetParameters():
 
 # ----------------------------------------------------------------------
 def test_AcceptableLicense():
-    result = _Evaluate({"license": {"name": "MIT License"}})
+    result = _Evaluate({"name": "MIT License"})
 
     assert result.result == EvaluateResultValue.Success
     assert result.context == (
@@ -99,14 +124,14 @@ def test_AcceptableLicense():
 # ----------------------------------------------------------------------
 # The rationale explains the default whether it passes or fails.
 def test_SuccessRationale():
-    result = _Evaluate({"license": {"name": "MIT License"}})
+    result = _Evaluate({"name": "MIT License"})
 
     assert result.rationale == _RATIONALE
 
 
 # ----------------------------------------------------------------------
 def test_ErrorRationale():
-    result = _Evaluate({"license": {"name": "GPL-3.0"}})
+    result = _Evaluate({"name": "GPL-3.0"})
 
     assert result.rationale == _RATIONALE
 
@@ -114,24 +139,21 @@ def test_ErrorRationale():
 # ----------------------------------------------------------------------
 # The rationale justifies the default, so it does not apply once the requirement is overridden.
 def test_ErrorNoRationaleWithNonDefaultValue():
-    result = _Evaluate({"license": {"name": "GPL-3.0"}}, ["Apache License 2.0"])
+    result = _Evaluate({"name": "GPL-3.0"}, ["Apache License 2.0"])
 
     assert result.rationale is None
 
 
 # ----------------------------------------------------------------------
 def test_AcceptableLicenseAmongMultiple():
-    result = _Evaluate(
-        {"license": {"name": "Apache License 2.0"}},
-        ["MIT License", "Apache License 2.0"],
-    )
+    result = _Evaluate({"name": "Apache License 2.0"}, ["MIT License", "Apache License 2.0"])
 
     assert result.result == EvaluateResultValue.Success
 
 
 # ----------------------------------------------------------------------
 def test_UnacceptableLicense():
-    result = _Evaluate({"license": {"name": "GPL-3.0"}})
+    result = _Evaluate({"name": "GPL-3.0"})
 
     assert result.result == EvaluateResultValue.Error
     assert result.context == (
@@ -141,7 +163,7 @@ def test_UnacceptableLicense():
 
 # ----------------------------------------------------------------------
 def test_UnacceptableLicenseListsAllAcceptableValues():
-    result = _Evaluate({"license": {"name": "GPL-3.0"}}, ["MIT License", "Apache License 2.0"])
+    result = _Evaluate({"name": "GPL-3.0"}, ["MIT License", "Apache License 2.0"])
 
     assert result.context == (
         "The license 'GPL-3.0' is not in the list of acceptable licenses"
@@ -151,20 +173,10 @@ def test_UnacceptableLicenseListsAllAcceptableValues():
 
 # ----------------------------------------------------------------------
 def test_UnacceptableLicenseResolution():
-    result = _Evaluate({"license": {"name": "GPL-3.0"}})
+    result = _Evaluate({"name": "GPL-3.0"})
 
-    assert result.resolution == textwrap.dedent(
-        f"""\
-        1) Open the repository's [home](https://github.com/gt-csse/RepoAuditorWeb) page.
-        2) Add or replace the repository's `LICENSE` file with the text of one of these licenses: 'MIT License'.
-        3) Commit the change to the repository's default branch.
-
-        GitHub detects the license from the `LICENSE` file's contents, so the file must contain
-        the license text verbatim.
-
-        See [Licensing a repository]({_DOCUMENTATION_URL})
-        for more information.
-        """,
+    assert result.resolution == _ExpectedResolution(
+        "develop", "https://github.com/gt-csse/RepoAuditorWeb/tree/develop"
     )
 
 
@@ -172,20 +184,12 @@ def test_UnacceptableLicenseResolution():
 # A missing license produces the same resolution as an unacceptable one, since both are fixed by
 # committing an acceptable LICENSE file.
 def test_NoLicenseResolution():
-    result = _Evaluate({}, ["MIT License", "Apache License 2.0"])
+    result = _Evaluate(None, ["MIT License", "Apache License 2.0"])
 
-    assert result.resolution == textwrap.dedent(
-        f"""\
-        1) Open the repository's [home](https://github.com/gt-csse/RepoAuditorWeb) page.
-        2) Add or replace the repository's `LICENSE` file with the text of one of these licenses: 'MIT License', 'Apache License 2.0'.
-        3) Commit the change to the repository's default branch.
-
-        GitHub detects the license from the `LICENSE` file's contents, so the file must contain
-        the license text verbatim.
-
-        See [Licensing a repository]({_DOCUMENTATION_URL})
-        for more information.
-        """,
+    assert result.resolution == _ExpectedResolution(
+        "develop",
+        "https://github.com/gt-csse/RepoAuditorWeb/tree/develop",
+        "'MIT License', 'Apache License 2.0'",
     )
 
 
@@ -193,32 +197,60 @@ def test_NoLicenseResolution():
 # The repository url is derived from the repository under audit rather than hard-coded, so it
 # points at an Enterprise host when one is being audited.
 def test_ResolutionUsesEnterpriseUrl():
-    result = _Evaluate({"license": {"name": "GPL-3.0"}}, None, "https://github.example.com/o/r")
+    result = _Evaluate({"name": "GPL-3.0"}, None, "https://github.example.com/o/r")
 
-    assert result.resolution is not None
-    assert "(https://github.example.com/o/r)" in result.resolution
+    assert result.resolution == _ExpectedResolution("develop", "https://github.example.com/o/r/tree/develop")
+
+
+# ----------------------------------------------------------------------
+# Characters that git permits in branch names, such as '#', would otherwise end the link's path.
+def test_ResolutionEncodesBranch():
+    result = _Evaluate(
+        {"name": "GPL-3.0"},
+        repository={"default_branch": "fix/#132", "license": None},
+        branch="fix/#132",
+    )
+
+    assert result.resolution == _ExpectedResolution(
+        "fix/#132", "https://github.com/gt-csse/RepoAuditorWeb/tree/fix/%23132"
+    )
 
 
 # ----------------------------------------------------------------------
 @pytest.mark.parametrize(
-    "response",
+    "license_info",
     [
+        None,
         {},
-        {"license": {}},
-        {"license": {"name": None}},
-        {"license": None},
+        {"name": None},
     ],
 )
-def test_NoLicense(response):
-    result = _Evaluate(response)
+def test_NoLicense(license_info):
+    result = _Evaluate(license_info)
 
     assert result.result == EvaluateResultValue.Error
     assert result.context == "No license value was set."
 
 
 # ----------------------------------------------------------------------
+# GitHub detects no license on other branches while the default branch has none, so the absence
+# found there is not reported as a missing license, and the resolution adds the license to the default branch.
+def test_UndetectableLicense():
+    repository: dict[str, object] = {"default_branch": "main", "license": None}
+
+    result = _Evaluate(None, repository=repository)
+
+    assert result.result == EvaluateResultValue.Error
+    assert result.context == GetUndetectableLicenseContext(repository, "develop")
+    assert result.resolution == _ExpectedResolution(
+        "main", "https://github.com/gt-csse/RepoAuditorWeb/tree/main"
+    )
+    assert result.rationale == _RATIONALE
+
+
+# ----------------------------------------------------------------------
 def test_EmptyAcceptableValues():
-    result = _Evaluate({"license": {"name": "MIT License"}}, [])
+    result = _Evaluate({"name": "MIT License"}, [])
 
     assert result.result == EvaluateResultValue.Error
     assert result.context == "The license 'MIT License' is not in the list of acceptable licenses ()."

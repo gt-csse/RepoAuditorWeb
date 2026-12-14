@@ -10,6 +10,7 @@ from RepoAuditorWeb.lib.plugins.github_impl.classic_branch_protection_query impo
     ClassicBranchProtectionQuery,
 )
 from RepoAuditorWeb.lib.plugins.github_impl.default_branch_query import DefaultBranchQuery
+from RepoAuditorWeb.lib.plugins.github_impl.license_query import LicenseQuery
 from RepoAuditorWeb.lib.plugins.github_impl.ruleset_query import RulesetQuery
 from RepoAuditorWeb.lib.plugins.github_impl.standard_query import StandardQuery
 from RepoAuditorWeb.lib.plugins.github_impl.team_size import TeamSize
@@ -31,6 +32,7 @@ class GitHubModule(Module):
             "Validates GitHub configuration settings.",
             [
                 StandardQuery(),
+                LicenseQuery(),
                 DefaultBranchQuery(),
                 RulesetQuery(),
                 ClassicBranchProtectionQuery(),

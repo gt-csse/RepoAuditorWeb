@@ -1,10 +1,12 @@
 import textwrap
 
 from typing import cast, override, TYPE_CHECKING
+from urllib.parse import quote
 
 from typer.models import OptionInfo
 
 from RepoAuditorWeb.lib.dynamic_parameters import TyperParameter
+from RepoAuditorWeb.lib.plugins.shared.github_license import GetUndetectableLicenseContext
 from RepoAuditorWeb.lib.requirement import EvaluateResult, EvaluateResultValue, Markdown, Requirement
 
 if TYPE_CHECKING:
@@ -44,27 +46,31 @@ class LicenseRequirement(Requirement):
         *,
         evaluate_all: bool,
     ) -> EvaluateResult:
-        # GitHub reports an absent license as null rather than omitting the key.
-        license_value = (cast(dict, query_data["response"]).get("license") or {}).get("name")
+        repository = cast(dict[str, object], query_data["repository"])
+        repository_url = cast("GitHubSession", query_data["session"]).github_url
         acceptable_values = cast(list[str], requirement_data["value"])
 
         acceptable_values_str = ", ".join(f"'{v}'" for v in acceptable_values)
 
+        undetectable_context = GetUndetectableLicenseContext(repository, cast(str, query_data["branch"]))
+
+        if undetectable_context is not None:
+            return EvaluateResult(
+                EvaluateResultValue.Error,
+                undetectable_context,
+                _CreateResolution(
+                    repository_url, cast(str, repository["default_branch"]), acceptable_values_str
+                ),
+                self._CreateRationale(requirement_data),
+                self,
+                module,
+            )
+
+        license_value = (cast(dict | None, query_data["license"]) or {}).get("name")
+
         if license_value is None or license_value not in acceptable_values:
-            repository_url = cast("GitHubSession", query_data["session"]).github_url
-
-            resolution = textwrap.dedent(
-                f"""\
-                1) Open the repository's [home]({repository_url}) page.
-                2) Add or replace the repository's `LICENSE` file with the text of one of these licenses: {acceptable_values_str}.
-                3) Commit the change to the repository's default branch.
-
-                GitHub detects the license from the `LICENSE` file's contents, so the file must contain
-                the license text verbatim.
-
-                See [Licensing a repository](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)
-                for more information.
-                """,
+            resolution = _CreateResolution(
+                repository_url, cast(str, query_data["branch"]), acceptable_values_str
             )
 
             context = (
@@ -121,3 +127,23 @@ class LicenseRequirement(Requirement):
             known licenses, so an accurate copy of the chosen license is what causes it to be reported.
             """,
         )
+
+
+# ----------------------------------------------------------------------
+# ----------------------------------------------------------------------
+# ----------------------------------------------------------------------
+def _CreateResolution(repository_url: str, branch: str, acceptable_values_str: str) -> Markdown:
+    # The branch is a path segment; characters that git permits (such as '#') would otherwise end the path.
+    return textwrap.dedent(
+        f"""\
+        1) Open the repository's [`{branch}`]({repository_url}/tree/{quote(branch)}) branch.
+        2) Add or replace the repository's `LICENSE` file with the text of one of these licenses: {acceptable_values_str}.
+        3) Commit the change to the `{branch}` branch.
+
+        GitHub detects the license from the `LICENSE` file's contents, so the file must contain
+        the license text verbatim.
+
+        See [Licensing a repository](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)
+        for more information.
+        """,
+    )

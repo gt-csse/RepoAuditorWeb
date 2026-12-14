@@ -33,7 +33,6 @@ from RepoAuditorWeb.lib.plugins.github_impl.standard_requirements.discussions im
 from RepoAuditorWeb.lib.plugins.github_impl.standard_requirements.issues import (
     IssuesRequirement,
 )
-from RepoAuditorWeb.lib.plugins.github_impl.standard_requirements.license import LicenseRequirement
 from RepoAuditorWeb.lib.plugins.github_impl.standard_requirements.merge_commit_message import (
     MergeCommitMessageRequirement,
 )
@@ -78,7 +77,6 @@ class StandardQuery(Query):
             [
                 # metadata
                 DescriptionRequirement(),
-                LicenseRequirement(),
                 # settings page
                 TemplateRepositoryRequirement(),
                 DefaultBranchRequirement(),

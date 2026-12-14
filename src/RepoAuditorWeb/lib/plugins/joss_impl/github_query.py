@@ -11,6 +11,7 @@ from RepoAuditorWeb.lib.plugins.joss_impl.github_requirements.license import Lic
 from RepoAuditorWeb.lib.plugins.joss_impl.github_requirements.public_history import (
     PublicHistoryRequirement,
 )
+from RepoAuditorWeb.lib.plugins.shared.github_license import GetLicense
 from RepoAuditorWeb.lib.plugins.shared.github_session import GitHubSession
 from RepoAuditorWeb.lib.query import Query
 
@@ -40,12 +41,10 @@ class GitHubQuery(Query):
             response.raise_for_status()
 
             repository = response.json()
+            branch = cast(str | None, module_data["branch"]) or repository["default_branch"]
 
             # Commits are listed newest first, so the last page of a single commit per page holds the first commit.
-            commit_params: dict[str, str | int] = {
-                "sha": cast(str | None, module_data["branch"]) or repository["default_branch"],
-                "per_page": 1,
-            }
+            commit_params: dict[str, str | int] = {"sha": branch, "per_page": 1}
 
             response = session.get("commits", params=commit_params)
             response.raise_for_status()
@@ -82,6 +81,8 @@ class GitHubQuery(Query):
                 page += 1
 
             module_data["repository"] = repository
+            module_data["branch"] = branch
+            module_data["license"] = GetLicense(session, branch)
             module_data["first_commit_date"] = first_commit_date
             module_data["contributors"] = contributors
 

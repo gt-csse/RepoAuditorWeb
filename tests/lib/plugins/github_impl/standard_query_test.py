@@ -37,7 +37,6 @@ def test_Construct():
     assert query.name == "Standard"
     assert [requirement.name for requirement in query.requirements] == [
         "Description",
-        "License",
         "TemplateRepository",
         "DefaultBranch",
         "Wikis",
