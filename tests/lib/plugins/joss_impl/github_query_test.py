@@ -62,6 +62,7 @@ def session(monkeypatch):
             [{"login": "one", "type": "User"}, {"login": "dependabot[bot]", "type": "Bot"}, {"login": "two"}],
             {},
         ),
+        ("license", "None"): ({"license": {"spdx_id": "MIT"}}, {}),
     }
 
     monkeypatch.setattr(github_query, "GitHubSession", _FakeSession)
@@ -103,11 +104,14 @@ def test_SinglePageOfCommits(session):
         ("", None),
         ("commits", {"sha": "trunk", "per_page": 1}),
         ("contributors", {"per_page": 100, "page": 1}),
+        ("license", {"ref": "trunk"}),
     ]
 
     assert session.instances[0].is_closed is True
     assert "session" not in query_data
     assert query_data["repository"] == {"default_branch": "trunk", "private": False}
+    assert query_data["branch"] == "trunk"
+    assert query_data["license"] == {"spdx_id": "MIT"}
     assert query_data["first_commit_date"] == datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
     assert query_data["contributors"] == ["one", "two"]
 
@@ -119,6 +123,7 @@ _MULTIPLE_PAGES_REQUESTS = [
     ("commits", {"sha": "develop", "per_page": 1, "page": "42"}),
     ("contributors", {"per_page": 100, "page": 1}),
     ("contributors", {"per_page": 100, "page": 2}),
+    ("license", {"ref": "develop"}),
 ]
 
 
@@ -161,10 +166,11 @@ def test_MultiplePages(multiple_pages_session):
         (("commits", "42"), 3),
         (("contributors", "1"), 4),
         (("contributors", "2"), 5),
+        (("license", "None"), 6),
     ],
 )
 def test_ErrorResponse(multiple_pages_session, failing_request, num_requests):
-    multiple_pages_session.status_codes[failing_request] = 404
+    multiple_pages_session.status_codes[failing_request] = 500
 
     with pytest.raises(requests.HTTPError):
         _GetQueryData("develop")

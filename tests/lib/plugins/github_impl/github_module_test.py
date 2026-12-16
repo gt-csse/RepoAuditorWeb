@@ -30,6 +30,7 @@ def test_Construct():
     assert module.description == "Validates GitHub configuration settings."
     assert [query.name for query in module.queries] == [
         "Standard",
+        "License",
         "DefaultBranch",
         "RulesetQuery",
         "ClassicBranchProtectionQuery",

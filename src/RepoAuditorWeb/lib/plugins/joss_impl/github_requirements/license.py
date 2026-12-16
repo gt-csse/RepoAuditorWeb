@@ -1,9 +1,11 @@
 import textwrap
 
 from typing import cast, override, TYPE_CHECKING
+from urllib.parse import quote
 
+from RepoAuditorWeb.lib.plugins.shared.github_license import GetUndetectableLicenseContext
 from RepoAuditorWeb.lib.plugins.shared.rationale_requirement import RationaleRequirement
-from RepoAuditorWeb.lib.requirement import EvaluateResult, EvaluateResultValue
+from RepoAuditorWeb.lib.requirement import EvaluateResult, EvaluateResultValue, Markdown
 
 if TYPE_CHECKING:
     from RepoAuditorWeb.lib.module import Module
@@ -93,7 +95,21 @@ class LicenseRequirement(RationaleRequirement):
         *,
         evaluate_all: bool,
     ) -> EvaluateResult:
-        license_info = cast(dict, query_data["repository"]).get("license") or {}
+        repository = cast(dict[str, object], query_data["repository"])
+        branch = cast(str, query_data["branch"])
+
+        undetectable_context = GetUndetectableLicenseContext(repository, branch)
+
+        if undetectable_context is not None:
+            return self._CreateResult(
+                module,
+                requirement_data,
+                EvaluateResultValue.Error,
+                undetectable_context,
+                _CreateResolution(repository, cast(str, repository["default_branch"])),
+            )
+
+        license_info = cast(dict | None, query_data["license"]) or {}
         spdx_id = license_info.get("spdx_id")
 
         if spdx_id in OSI_APPROVED_LICENSES:
@@ -116,15 +132,21 @@ class LicenseRequirement(RationaleRequirement):
             requirement_data,
             EvaluateResultValue.Error,
             context,
-            textwrap.dedent(
-                """\
-                Add a LICENSE file to the root of the repository that contains the unmodified text of an
-                [OSI-approved license](https://opensource.org/licenses), such as the
-                [MIT License](https://choosealicense.com/licenses/mit/),
-                [Apache License 2.0](https://choosealicense.com/licenses/apache-2.0/), or
-                [GNU General Public License v3.0](https://choosealicense.com/licenses/gpl-3.0/).
-
-                GitHub detects the license on the default branch, so the change must be merged there.
-                """,
-            ),
+            _CreateResolution(repository, branch),
         )
+
+
+# ----------------------------------------------------------------------
+# ----------------------------------------------------------------------
+# ----------------------------------------------------------------------
+def _CreateResolution(repository: dict[str, object], branch: str) -> Markdown:
+    # The branch is a path segment; characters that git permits (such as '#') would otherwise end the path.
+    return textwrap.dedent(
+        f"""\
+        Add a LICENSE file to the root of the [`{branch}`]({repository["html_url"]}/tree/{quote(branch)}) branch that contains the unmodified text of an
+        [OSI-approved license](https://opensource.org/licenses), such as the
+        [MIT License](https://choosealicense.com/licenses/mit/),
+        [Apache License 2.0](https://choosealicense.com/licenses/apache-2.0/), or
+        [GNU General Public License v3.0](https://choosealicense.com/licenses/gpl-3.0/).
+        """,
+    )
