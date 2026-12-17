@@ -554,6 +554,64 @@ class TestRepositories:
         assert result.exit_code != 0
         assert f"'{option}' is only valid with a GitHub url that ends with '/*'." in output
 
+    # ----------------------------------------------------------------------
+    @staticmethod
+    def _WriteOverridesConfig(tmp_path, overrides: str) -> str:
+        config_filename = tmp_path / "config.yaml"
+        config_filename.write_text(
+            "CommunityStandards_CodeOfConduct_prohibit: true\noverrides:\n"
+            + textwrap.indent(overrides, "  "),
+            encoding="utf-8",
+        )
+
+        return str(config_filename)
+
+    # ----------------------------------------------------------------------
+    # A repository's override replaces the value that applies to every other repository.
+    def test_RepositoryOverrides(self, tmp_path):
+        url = _CreateRepositories(tmp_path / "repositories", ["First", "Second"])
+        config_filename = self._WriteOverridesConfig(
+            tmp_path,
+            "Second:\n  CommunityStandards_CodeOfConduct_prohibit: false\n",
+        )
+
+        with mock.patch("RepoAuditorWeb.__main__.ExecuteConsoleExperience") as experience_mock:
+            result, output = _InvokeAndCapture([*_SKIP_NETWORK, "--url", url, "--config", config_filename])
+
+        assert result.exit_code == 0, output
+        assert experience_mock.call_args.kwargs["arguments"]["CommunityStandards"]["CodeOfConduct"] == {
+            "skip": False,
+            "prohibit": True,
+        }
+        assert experience_mock.call_args.kwargs["repository_overrides"] == {
+            "second": {"CommunityStandards": {"CodeOfConduct": {"prohibit": False}}},
+        }
+
+    # ----------------------------------------------------------------------
+    # An invalid override is a usage error, reported before any repository is resolved.
+    def test_ErrorRepositoryOverrideSetting(self, tmp_path):
+        config_filename = self._WriteOverridesConfig(tmp_path, "repo:\n  Bogus: true\n")
+
+        with mock.patch("RepoAuditorWeb.__main__.ResolveRepositories") as resolve_mock:
+            result, output = _InvokeAndCapture([*_SKIP_NETWORK, "--config", config_filename])
+
+        assert result.exit_code == 2, output
+        assert resolve_mock.call_count == 0
+
+    # ----------------------------------------------------------------------
+    # A config file can be shared by runs that audit different repositories.
+    def test_RepositoryOverrideNotAudited(self, tmp_path):
+        url = _CreateRepositories(tmp_path / "repositories", ["First"])
+        config_filename = self._WriteOverridesConfig(
+            tmp_path, "Second:\n  CommunityStandards_include: true\n"
+        )
+
+        with mock.patch("RepoAuditorWeb.__main__.ExecuteConsoleExperience") as experience_mock:
+            result, output = _InvokeAndCapture([*_SKIP_NETWORK, "--url", url, "--config", config_filename])
+
+        assert result.exit_code == 0, output
+        assert experience_mock.call_count == 1
+
 
 # ----------------------------------------------------------------------
 class TestJsonDocument:

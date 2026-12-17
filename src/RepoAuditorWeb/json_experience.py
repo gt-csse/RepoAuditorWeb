@@ -5,7 +5,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from RepoAuditorWeb.impl.repositories import InvokeForEachRepository
+from RepoAuditorWeb.impl.repositories import InvokeForEachRepository, RepositoryOverrides
 from RepoAuditorWeb.lib.execute import Execute
 from RepoAuditorWeb.lib.summary import RESULT_VALUE_NAMES, Summary
 
@@ -32,6 +32,7 @@ def ExecuteExperience(  # noqa: PLR0913
     evaluate_all: bool = False,
     display_resolution: bool = True,
     display_rationale: bool = True,
+    repository_overrides: RepositoryOverrides | None = None,
 ) -> None:
     """Execute the application in a json experience, writing a document with an entry for each repository."""
 
@@ -75,7 +76,15 @@ def ExecuteExperience(  # noqa: PLR0913
     # The document is written however the run ends so that it is always valid, including the
     # entries of repositories that completed before an interruption.
     try:
-        InvokeForEachRepository(dm, modules, arguments, common_arguments, urls, ExecuteRepository)
+        InvokeForEachRepository(
+            dm,
+            modules,
+            arguments,
+            common_arguments,
+            urls,
+            ExecuteRepository,
+            repository_overrides,
+        )
     except BaseException as ex:
         error = "The run was interrupted." if isinstance(ex, KeyboardInterrupt) else str(ex)
         raise
