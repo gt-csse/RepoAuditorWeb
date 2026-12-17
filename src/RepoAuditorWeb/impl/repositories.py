@@ -4,7 +4,7 @@ import copy
 
 from pathlib import Path
 from typing import TYPE_CHECKING
-from urllib.parse import ParseResult, urlparse, urlunparse
+from urllib.parse import ParseResult, unquote, urlparse, urlunparse
 from urllib.request import url2pathname
 
 from RepoAuditorWeb.lib.plugins.shared.github_session import GetApiBaseUrl, GitHubApiSession, NAME_REGEX
@@ -21,6 +21,9 @@ if TYPE_CHECKING:
 
 # ----------------------------------------------------------------------
 WILDCARD = "*"
+
+# Arguments to override for each repository, keyed by its lowercase name.
+type RepositoryOverrides = dict[str, dict[str, dict[str | None, dict[str, object]]]]
 
 
 # ----------------------------------------------------------------------
@@ -109,19 +112,31 @@ def ResolveRepositories(
 
 
 # ----------------------------------------------------------------------
+def GetRepositoryName(url: str) -> str:
+    """Return the name of the repository identified by a GitHub or local url."""
+
+    # Clone urls end with '.git', which is not part of the repository's name.
+    return unquote(urlparse(url).path.rstrip("/").rpartition("/")[2]).removesuffix(".git")
+
+
+# ----------------------------------------------------------------------
+def AcceptsUrl(module: Module) -> bool:
+    """Return True if the module accepts a url; one that does not produces the same results for every repository, so it only runs with the first."""
+
+    return "url" in module.GetParameters()
+
+
+# ----------------------------------------------------------------------
 def DisableModulesWithoutUrl(
     modules: list[Module],
     arguments: dict[str, dict[str | None, dict[str, object]]],
 ) -> dict[str, dict[str | None, dict[str, object]]]:
-    """Return a copy of the arguments in which every module that does not accept a url is disabled.
-
-    Such a module produces the same results for every repository, so it only runs with the first.
-    """
+    """Return a copy of the arguments in which every module that does not accept a url is disabled."""
 
     arguments = copy.deepcopy(arguments)
 
     for module in modules:
-        if "url" in module.GetParameters():
+        if AcceptsUrl(module):
             continue
 
         module_arguments = arguments[module.name][None]
@@ -142,12 +157,25 @@ def InvokeForEachRepository(
     common_arguments: dict[str, object],
     urls: list[str | None],
     func: Callable[[DoneManager, dict[str, dict[str | None, dict[str, object]]], dict[str, object]], None],
+    overrides: RepositoryOverrides | None = None,
 ) -> None:
-    """Invoke func for each repository; a failure in one repository does not stop the others."""
+    """Invoke func for each repository; a failure in one repository does not stop the others.
+
+    overrides replace the arguments of the repository they are keyed by.
+    """
 
     # Each repository receives its own copy of the arguments, as the web experience replaces them
     # with the values submitted in its window.
     for index, url in enumerate(urls):
+        repository_arguments = copy.deepcopy(arguments)
+
+        if url is not None and overrides:
+            for module_name, module_overrides in overrides.get(GetRepositoryName(url).lower(), {}).items():
+                for requirement_name, values in module_overrides.items():
+                    repository_arguments.setdefault(module_name, {}).setdefault(requirement_name, {}).update(
+                        values
+                    )
+
         with dm.Nested(
             f"Auditing {'' if url is None else f"'{url}' "}({index + 1} of {len(urls)})...",
             suffix="\n",
@@ -155,7 +183,9 @@ def InvokeForEachRepository(
         ) as repository_dm:
             func(
                 repository_dm,
-                copy.deepcopy(arguments) if index == 0 else DisableModulesWithoutUrl(modules, arguments),
+                repository_arguments
+                if index == 0
+                else DisableModulesWithoutUrl(modules, repository_arguments),
                 {**common_arguments, "url": url},
             )
 

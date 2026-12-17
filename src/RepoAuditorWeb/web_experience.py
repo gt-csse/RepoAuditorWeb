@@ -9,7 +9,7 @@ import uvicorn
 import webview
 
 from RepoAuditorWeb.impl.entry_point_utils import ResolvePort
-from RepoAuditorWeb.impl.repositories import InvokeForEachRepository
+from RepoAuditorWeb.impl.repositories import InvokeForEachRepository, RepositoryOverrides
 from RepoAuditorWeb.web_experience_impl.server import CreateApp, HOST
 
 if TYPE_CHECKING:
@@ -34,6 +34,7 @@ def ExecuteExperience(  # noqa: PLR0913
     evaluate_all: bool = False,
     display_resolution: bool = True,
     display_rationale: bool = True,
+    repository_overrides: RepositoryOverrides | None = None,
 ) -> None:
     """Execute the application in a web experience, opening a window for each repository."""
 
@@ -63,6 +64,7 @@ def ExecuteExperience(  # noqa: PLR0913
             display_resolution=display_resolution,
             display_rationale=display_rationale,
         ),
+        repository_overrides,
     )
 
 

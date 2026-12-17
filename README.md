@@ -68,6 +68,7 @@ The experience runs once for each repository, in name order, under an `Auditing 
 - Without a PAT, GitHub only lists public repositories and limits requests to 60 per hour, so a warning is displayed.
 - A local directory's hidden subdirectories and subdirectories that are not git repositories are skipped.
 - The `web` experience opens a window for each repository in turn; provide `--execute` to run each audit without waiting for it to be invoked.
+- Every repository is audited with the same settings unless a config file overrides them; see [Per-Repository Settings](#per-repository-settings).
 
 #### Experiences
 Select the experience with `--experience`:
@@ -144,6 +145,24 @@ CommunityStandards_include: true
 ```shell
 uvx repoauditorweb --config audit.yaml
 ```
+
+##### Per-Repository Settings
+A config file's `overrides` section applies settings to individual repositories when auditing multiple repositories. It maps each repository name to settings, with the same keys as the rest of the file. For example, to require that only `template-repo` is a template repository, and that it has no description:
+
+```yaml
+GitHub_include: true
+overrides:
+  template-repo:
+    GitHub_TemplateRepository_require: true
+    GitHub_Description_value: empty
+```
+
+- The repository is named without its owner or directory, as every repository in a run shares them. Names are matched regardless of case. When a repository is named more than once, such as `my-repo` and `My-Repo`, only the last entry's settings apply; the earlier entry is ignored, not combined with it. A name that YAML reads as something other than text, such as `2024`, must be quoted.
+- A repository's settings replace those that apply to every other repository, including settings provided on the command line. For example, `CommunityStandards_include: false` skips the community standards checks for that repository even when `--CommunityStandards-include` is passed.
+- A `null` value leaves a setting unchanged for the repository.
+- Only the settings of modules and their requirements can be overridden; other options, such as `branch` and `pat`, cannot.
+- A setting of a module that does not accept a url cannot be overridden, as the module runs only with the first repository.
+- Settings for a repository that is not audited are ignored, so a config file can be shared by runs that audit different repositories. Settings only apply to repositories provided with `--url`.
 
 #### PAT Permissions
 A GitHub [Personal Access Token (PAT)](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) is not required to audit public repositories, but GitHub only reports some settings to callers with elevated access. A token can only see what its owner's role on the repository allows, regardless of the token's permissions. Requirements that evaluate these settings report a warning when no PAT is provided, and an error when the PAT lacks the necessary permissions or its owner has a lower role than the one listed below.
