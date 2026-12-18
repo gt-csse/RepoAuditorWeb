@@ -1,6 +1,8 @@
 import asyncio
+import enum
 import json
 import re
+import textwrap
 import threading
 
 from datetime import datetime
@@ -272,11 +274,12 @@ class TestToken:
 
     # ----------------------------------------------------------------------
     @pytest.mark.parametrize("token", ["other_token", None])
-    def test_ErrorInvalidTokenOnExecute(self, token):
+    @pytest.mark.parametrize("path", ["/api/execute", "/api/config"])
+    def test_ErrorInvalidTokenOnPost(self, path, token):
         app = _CreateApp(execute=False)
 
         with pytest.raises(HTTPException) as exc_info:
-            _GetEndpoint(app, "/api/execute")({}, token)
+            _GetEndpoint(app, path)({}, token)
 
         assert exc_info.value.status_code == 401
         assert exc_info.value.detail == "Invalid token."
@@ -721,3 +724,96 @@ class TestExecution:
 
         # Consume the probe's stream so that its run releases the lock before the test ends.
         assert _Consume(_GetEndpoint(app, "/api/stream")(_TOKEN))[-1] == {"type": "done"}
+
+
+# ----------------------------------------------------------------------
+# The values entered on the page are exported as a config file that '--config' loads.
+class TestConfig:
+    # ----------------------------------------------------------------------
+    class MyChoice(enum.StrEnum):
+        One = "one"
+        Two = "two"
+
+    # ----------------------------------------------------------------------
+    @staticmethod
+    def _CreateApp() -> object:
+        module = MyModule(
+            "MyModule",
+            "My description.",
+            [MyQuery("MyQuery", [MyRequirement("MyRequirement", "My requirement description.")])],
+            parameters={
+                "choice": TyperParameter(TestConfig.MyChoice, TestConfig.MyChoice.One, OptionInfo()),
+                "items": TyperParameter(list[TestConfig.MyChoice], [], OptionInfo()),
+                "count": TyperParameter(int, 1, OptionInfo()),
+            },
+        )
+
+        dynamic_parameters = DynamicParameters(
+            [module],
+            {"url": TyperParameter(str | None, None), "pat": TyperParameter(Path | None, None)},
+        )
+
+        return CreateApp([module], dynamic_parameters, {}, {}, _TOKEN)
+
+    # ----------------------------------------------------------------------
+    @pytest.mark.parametrize(
+        ("url", "name", "url_line"),
+        [
+            (
+                "https://github.com/my_owner/my_repo.git",
+                "my_repo",
+                "url: https://github.com/my_owner/my_repo.git\n",
+            ),
+            ("", "RepoAuditor", ""),
+            ("file:///repos/café", "café", "url: file:///repos/café\n"),
+        ],
+    )
+    def test_Export(self, url, name, url_line):
+        result = _GetEndpoint(self._CreateApp(), "/api/config")(
+            {
+                "url": url,
+                "MyModule_skip": True,
+                "MyModule_choice": "two",
+                "MyModule_items": "one, two",
+                "MyModule_count": "3",
+                "MyModule_MyRequirement_skip": False,
+            },
+            _TOKEN,
+        )
+
+        # The empty url and the requirement's skip are left at their defaults, so they are omitted.
+        assert result["content"] == url_line + textwrap.dedent(
+            """\
+            MyModule_skip: true
+            MyModule_choice: two
+            MyModule_items:
+            - one
+            - two
+            MyModule_count: 3
+            """,
+        )
+
+        assert result["filename"] == f"{name}_Settings.yaml"
+
+    # ----------------------------------------------------------------------
+    def test_ErrorInvalidValue(self):
+        with pytest.raises(HTTPException) as exc_info:
+            _GetEndpoint(self._CreateApp(), "/api/config")({"MyModule_count": "many"}, _TOKEN)
+
+        assert exc_info.value.status_code == 400
+        assert exc_info.value.detail == "invalid literal for int() with base 10: 'many'"
+
+    # ----------------------------------------------------------------------
+    def test_ExportPat(self, pat_filename):
+        result = _GetEndpoint(self._CreateApp(), "/api/config")({"pat": pat_filename}, _TOKEN)
+
+        assert result["content"] == f"pat: {pat_filename}\n"
+
+    # ----------------------------------------------------------------------
+    # A token entered in place of its file's path is not written to the file.
+    def test_ErrorPatNotAFile(self):
+        with pytest.raises(HTTPException) as exc_info:
+            _GetEndpoint(self._CreateApp(), "/api/config")({"pat": "my_pat"}, _TOKEN)
+
+        assert exc_info.value.status_code == 400
+        assert exc_info.value.detail == "'pat' must be the path to a file containing a Personal Access Token."

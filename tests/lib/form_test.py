@@ -17,6 +17,7 @@ from RepoAuditorWeb.lib.form import (
     FormGroup,
     FormSection,
     ParseCommonValues,
+    ParseConfigValues,
     ParseValues,
 )
 
@@ -809,3 +810,33 @@ class TestCommonParameters:
     @pytest.mark.parametrize("values", [{}, {"url": ""}])
     def test_ParseCommonValuesDefault(self, values):
         assert ParseCommonValues(_CreateCommonDynamicParameters(), values) == {"url": None}
+
+    # ----------------------------------------------------------------------
+    # A config file names every value by its option, so common and module values share one mapping;
+    # values left at their defaults are omitted.
+    def test_ParseConfigValues(self):
+        assert ParseConfigValues(
+            _CreateCommonDynamicParameters(),
+            {"url": "my_url", "MyModule_skip": True, "MyModule_other": ""},
+        ) == {"url": "my_url", "MyModule_skip": True}
+
+    # ----------------------------------------------------------------------
+    # A default of a type the form never submits (a tuple or a Path) still matches an unchanged value.
+    def test_ParseConfigValuesConvertedDefaults(self):
+        dynamic_parameters = DynamicParameters(
+            [
+                MyModule(
+                    "MyModule",
+                    "My description.",
+                    [MyQuery("MyQuery", [])],
+                    parameters={
+                        "items": TyperParameter(list[str], ("one", "two")),
+                        "path": TyperParameter(Path, Path("my_path")),
+                    },
+                ),
+            ],
+        )
+
+        values: dict[str, object] = {"MyModule_items": "one,two", "MyModule_path": "my_path"}
+
+        assert ParseConfigValues(dynamic_parameters, values) == {}

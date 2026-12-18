@@ -1,6 +1,7 @@
 """Contains the FastAPI application that backs the web experience."""
 
 import dataclasses
+import enum
 import json
 import secrets
 import threading
@@ -10,6 +11,8 @@ from pathlib import Path, PurePosixPath
 from typing import Annotated, TYPE_CHECKING
 from urllib.parse import urlparse
 
+import yaml
+
 from dbrownell_Common.Streams.DoneManager import DoneManager, Flags as DoneManagerFlags
 from fastapi import Body, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -18,6 +21,7 @@ from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from RepoAuditorWeb.json_experience import CreateDocumentContent, CreateRepositoryEntry
 from RepoAuditorWeb.lib import form
 from RepoAuditorWeb.lib.execute import Execute
+from RepoAuditorWeb.lib.plugins.shared.repository_arguments import ResolvePat
 from RepoAuditorWeb.web_experience_impl import results_html
 from RepoAuditorWeb.web_experience_impl.page import CreatePage
 from RepoAuditorWeb.web_experience_impl.stream_sink import StreamSink
@@ -114,6 +118,36 @@ def CreateApp(  # noqa: PLR0913
         return {
             "common": dataclasses.asdict(common),
             "groups": [dataclasses.asdict(group) for group in groups],
+        }
+
+    # ----------------------------------------------------------------------
+    @app.post("/api/config")
+    def PostConfig(
+        submitted: Annotated[dict[str, object], Body(embed=True, alias="arguments")],
+        x_auditor_token: Annotated[str | None, Header()] = None,
+    ) -> dict[str, object]:
+        VerifyToken(x_auditor_token)
+
+        try:
+            values = form.ParseConfigValues(dynamic_parameters, submitted)
+
+            # The file is meant to be shared, so a token entered in place of the path to its file is
+            # refused rather than written to the file.
+            pat = values.get("pat")
+            ResolvePat(None if pat is None else str(pat))
+        except ValueError as ex:
+            raise HTTPException(status_code=400, detail=str(ex)) from ex
+
+        return {
+            "content": yaml.safe_dump(
+                {name: _ToConfigValue(value) for name, value in values.items()},
+                # The form's order (common values, then each module and its requirements) is kept.
+                sort_keys=False,
+                # The file is meant to be read and edited, so characters are not escaped.
+                allow_unicode=True,
+            ),
+            # The file is reused rather than kept per run, so its name is stable.
+            "filename": f"{_GetRepositoryName(values.get('url'))}_Settings.yaml",
         }
 
     # ----------------------------------------------------------------------
@@ -222,6 +256,7 @@ def _Run(  # noqa: PLR0913
             results = Execute(dm, modules, arguments, common_arguments, evaluate_all=evaluate_all)
 
         created = datetime.now(UTC)
+        name = _GetRepositoryName(common_arguments.get("url"))
 
         sink.Send(
             "results",
@@ -236,7 +271,8 @@ def _Run(  # noqa: PLR0913
                 "content": CreateDocumentContent(
                     [CreateRepositoryEntry(arguments, common_arguments, results=results)], None, created
                 ),
-                "filename": _CreateExportFilename(common_arguments.get("url"), created),
+                # ISO 8601 basic format, as colons are not valid in Windows filenames.
+                "filename": f"{name}_Audit_{created:%Y%m%dT%H%M%SZ}.json",
             },
         )
     except Exception as ex:
@@ -249,11 +285,19 @@ def _Run(  # noqa: PLR0913
 
 
 # ----------------------------------------------------------------------
-def _CreateExportFilename(url: object, created: datetime) -> str:
+def _GetRepositoryName(url: object) -> str:
     name = PurePosixPath(urlparse(url).path).name.removesuffix(".git") if isinstance(url, str) else ""
 
-    # ISO 8601 basic format, as colons are not valid in Windows filenames.
-    return f"{name or 'RepoAuditor'}_Audit_{created:%Y%m%dT%H%M%SZ}.json"
+    return name or "RepoAuditor"
+
+
+# ----------------------------------------------------------------------
+def _ToConfigValue(value: object) -> object:
+    # The safe dumper only represents builtin types, and the config file names a choice by its value.
+    if isinstance(value, list):
+        return [_ToConfigValue(item) for item in value]
+
+    return value.value if isinstance(value, enum.Enum) else value
 
 
 # ----------------------------------------------------------------------

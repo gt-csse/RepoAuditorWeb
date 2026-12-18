@@ -145,6 +145,8 @@ CommunityStandards_include: true
 uvx repoauditorweb --config audit.yaml
 ```
 
+The `web` experience's "Export Settings" button saves the values in the form that differ from their defaults as a configuration file; values that are omitted take their defaults when the file is loaded. Its default name is `<RepoName>_Settings.yaml` (e.g. `MyRepo_Settings.yaml`).
+
 #### PAT Permissions
 A GitHub [Personal Access Token (PAT)](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) is not required to audit public repositories, but GitHub only reports some settings to callers with elevated access. A token can only see what its owner's role on the repository allows, regardless of the token's permissions. Requirements that evaluate these settings report a warning when no PAT is provided, and an error when the PAT lacks the necessary permissions or its owner has a lower role than the one listed below.
 
