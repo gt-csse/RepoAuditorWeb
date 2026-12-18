@@ -837,6 +837,6 @@ class TestCommonParameters:
             ],
         )
 
-        values = {"MyModule_items": "one,two", "MyModule_path": "my_path"}
+        values: dict[str, object] = {"MyModule_items": "one,two", "MyModule_path": "my_path"}
 
         assert ParseConfigValues(dynamic_parameters, values) == {}
