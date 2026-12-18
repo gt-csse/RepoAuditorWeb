@@ -700,8 +700,10 @@ def test_ResultsAreOrderedWhenTheyArrive():
 def test_ExportFailureIsReported():
     page = CreatePage(_GROUPS, "my_token")
 
+    assert '  SaveFile(exportFile.filename, exportFile.content, "application/json", "results");\n' in page
+
     assert (
-        "      .catch((error) => alert(`The results could not be exported.\\n\\n${error.message}`));\n"
+        "      .catch((error) => alert(`The ${description} could not be exported.\\n\\n${error.message}`));\n"
         in page
     )
 
@@ -903,3 +905,37 @@ def test_ToastCanBeClosed():
 
     assert '<button type="button" id="toast-close" aria-label="Close">&times;</button>' in page
     assert 'document.getElementById("toast-close").addEventListener("click", HideToast);' in page
+
+
+# ----------------------------------------------------------------------
+# The configuration is exported from what the form holds, whether or not it has been executed.
+def test_ExportConfigIsAtTheEndOfTheFormActions():
+    page = CreatePage(_GROUPS, "my_token")
+
+    assert (
+        textwrap.dedent(
+            """\
+            <span id="status"></span>
+            <button type="button" id="export-config">Export Settings</button>
+            </div>
+            """,
+        )
+        in page
+    )
+    assert "button#export-config { margin-left: auto; }" in page
+    assert 'exportConfigButton.addEventListener("click", ExportConfig);' in page
+
+
+# ----------------------------------------------------------------------
+def test_ExportConfigSubmitsTheFormValues():
+    page = CreatePage(_GROUPS, "my_token")
+
+    assert '    const response = await PostArguments("/api/config");\n' in page
+    assert '    SaveFile(filename, content, "application/yaml", "configuration");\n' in page
+
+
+# ----------------------------------------------------------------------
+def test_ExportConfigFailureIsReported():
+    page = CreatePage(_GROUPS, "my_token")
+
+    assert "    alert(`The configuration could not be exported.\\n\\n${error.message}`);\n" in page

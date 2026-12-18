@@ -171,6 +171,31 @@ def ParseCommonValues(
 
 
 # ----------------------------------------------------------------------
+def ParseConfigValues(
+    dynamic_parameters: DynamicParameters,
+    values: dict[str, object],
+) -> dict[str, object]:
+    """Convert form values that differ from their defaults into arguments keyed by config file names."""
+
+    results: dict[str, object] = {}
+    parameters = dynamic_parameters.common_parameters | dynamic_parameters.dynamic_parameters
+
+    for name, parameter in parameters.items():
+        value = _ParseValue(name, parameter, values)
+
+        # An omitted value takes its default when the file is loaded, so only changes are written.
+        # The default is coerced so that it compares as a submitted value would (e.g. a tuple as a
+        # list, a Path as a string).
+        if parameter.default is inspect.Parameter.empty or value != _CoerceValue(
+            parameter,
+            parameter.default,
+        ):
+            results[name] = value
+
+    return results
+
+
+# ----------------------------------------------------------------------
 def ParseValues(
     dynamic_parameters: DynamicParameters,
     values: dict[str, object],
