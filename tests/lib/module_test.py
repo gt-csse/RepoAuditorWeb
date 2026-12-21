@@ -92,6 +92,14 @@ def test_GetParametersIncludeIsExclusiveWithSkip():
 
 
 # ----------------------------------------------------------------------
+@pytest.mark.parametrize(("parameter_name", "expected"), [("url", True), ("value", False)])
+def test_AcceptsUrl(parameter_name, expected):
+    module = _CreateModule(parameters={parameter_name: TyperParameter(str, "", OptionInfo(help="Value"))})
+
+    assert module.AcceptsUrl() is expected
+
+
+# ----------------------------------------------------------------------
 @pytest.mark.parametrize(
     ("reserved_name", "requires_explicit_include"),
     [("skip", False), ("include", True), ("include", False), ("skip", True)],

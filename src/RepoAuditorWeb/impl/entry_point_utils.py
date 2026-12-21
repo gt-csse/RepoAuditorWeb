@@ -14,7 +14,7 @@ from RepoAuditorWeb import __version__, APP_NAME
 from RepoAuditorWeb.lib.dynamic_parameters import TyperParameter
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from typer.models import CommandFunctionType
 
@@ -83,7 +83,7 @@ def dynamic_command(
         fixed_names = tuple(original_params)
         fixed_parameters = {name: _CreateTyperParameter(param) for name, param in original_params.items()}
         fixed_annotations = {
-            name: Annotated[param.type, param.info]  # ty: ignore[invalid-type-form]
+            name: param.type if param.info is None else Annotated[param.type, param.info]  # ty: ignore[invalid-type-form]
             for name, param in fixed_parameters.items()
         }
 
@@ -97,24 +97,8 @@ def dynamic_command(
         Invoker.__name__ = original_func.__name__  # ty: ignore[unresolved-attribute]
         Invoker.__doc__ = original_func.__doc__
         Invoker.__signature__ = inspect.Signature(  # ty: ignore[unresolved-attribute]
-            parameters=[
-                inspect.Parameter(
-                    name,
-                    inspect.Parameter.KEYWORD_ONLY,
-                    default=fixed_parameters[name].default,
-                    annotation=fixed_annotations[name],
-                )
-                for name in fixed_names
-            ]
-            + [
-                inspect.Parameter(
-                    name,
-                    inspect.Parameter.KEYWORD_ONLY,
-                    default=dynamic_parameters[name].default,
-                    annotation=annotation,
-                )
-                for name, annotation in dynamic_annotations.items()
-            ],
+            parameters=_CreateSignatureParameters(fixed_parameters, fixed_annotations)
+            + _CreateSignatureParameters(dynamic_parameters, dynamic_annotations),
         )
         Invoker.__annotations__ = {**fixed_annotations, **dynamic_annotations}
 
@@ -140,10 +124,61 @@ def dynamic_command(
 
 
 # ----------------------------------------------------------------------
+def ParseDynamicArguments(
+    dynamic_parameters: dict[str, TyperParameter],
+    values: dict[str, object],
+) -> dict[str, object]:
+    """Return values, keyed by dynamic parameter name, validated and converted as they are from a config file.
+
+    Raises typer.BadParameter for an invalid value.
+    """
+
+    annotations = {name: _CreateAnnotation(name, param) for name, param in dynamic_parameters.items()}
+
+    # ----------------------------------------------------------------------
+    def Parser(**kwargs) -> dict[str, object]:
+        return {name: kwargs[name] for name in values}
+
+    # ----------------------------------------------------------------------
+
+    Parser.__signature__ = inspect.Signature(  # ty: ignore[unresolved-attribute]
+        parameters=_CreateSignatureParameters(dynamic_parameters, annotations),
+    )
+    Parser.__annotations__ = annotations
+
+    parser_app = typer.Typer(add_completion=False, pretty_exceptions_enable=False)
+    parser_app.command()(Parser)
+
+    # The values are provided as defaults, which are converted like those of a config file.
+    return typer.main.get_command(parser_app).main([], default_map=values, standalone_mode=False)
+
+
 # ----------------------------------------------------------------------
+# ----------------------------------------------------------------------
+# ----------------------------------------------------------------------
+def _CreateSignatureParameters(
+    parameters: dict[str, TyperParameter],
+    annotations: Mapping[str, object],
+) -> list[inspect.Parameter]:
+    return [
+        inspect.Parameter(
+            name,
+            inspect.Parameter.KEYWORD_ONLY,
+            default=parameter.default,
+            annotation=annotations[name],
+        )
+        for name, parameter in parameters.items()
+    ]
+
+
 # ----------------------------------------------------------------------
 def _CreateTyperParameter(param: inspect.Parameter) -> TyperParameter:
     annotation = param.annotation
+
+    # Typer injects the context rather than creating an option for it, so the function can read
+    # config file values that do not correspond to an option.
+    if annotation is typer.Context:
+        return TyperParameter(annotation)
 
     if get_origin(annotation) is Annotated:
         args = get_args(annotation)
