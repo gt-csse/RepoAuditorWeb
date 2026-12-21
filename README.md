@@ -146,6 +146,8 @@ CommunityStandards_include: true
 uvx repoauditorweb --config audit.yaml
 ```
 
+The `web` experience's "Export Settings" button saves the module settings that differ from their defaults to a configuration file, named `<RepoName>_Settings.yaml` by default. The common values (`url`, `pat`, and `branch`) are not saved, so the file can be shared and used with any repository. Any per-repository settings (described below) are saved as ordinary settings, so they apply to every repository the file is used with. To run an audit with the saved settings, pass the file with `--config`.
+
 ##### Per-Repository Settings
 A config file's `overrides` section applies settings to individual repositories when auditing multiple repositories. It maps each repository name to settings, with the same keys as the rest of the file. For example, to require that only `template-repo` is a template repository, and that it has no description:
 

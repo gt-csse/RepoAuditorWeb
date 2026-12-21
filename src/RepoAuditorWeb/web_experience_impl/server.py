@@ -6,15 +6,17 @@ import secrets
 import threading
 
 from datetime import UTC, datetime
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Annotated, TYPE_CHECKING
-from urllib.parse import urlparse
+
+import yaml
 
 from dbrownell_Common.Streams.DoneManager import DoneManager, Flags as DoneManagerFlags
 from fastapi import Body, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 
+from RepoAuditorWeb.impl.repositories import GetRepositoryName
 from RepoAuditorWeb.json_experience import CreateDocumentContent, CreateRepositoryEntry
 from RepoAuditorWeb.lib import form
 from RepoAuditorWeb.lib.execute import Execute
@@ -114,6 +116,31 @@ def CreateApp(  # noqa: PLR0913
         return {
             "common": dataclasses.asdict(common),
             "groups": [dataclasses.asdict(group) for group in groups],
+        }
+
+    # ----------------------------------------------------------------------
+    @app.post("/api/config")
+    def PostConfig(
+        submitted: Annotated[dict[str, object], Body(embed=True, alias="arguments")],
+        x_auditor_token: Annotated[str | None, Header()] = None,
+    ) -> dict[str, object]:
+        VerifyToken(x_auditor_token)
+
+        try:
+            values = form.ParseChangedValues(dynamic_parameters, submitted)
+        except ValueError as ex:
+            raise HTTPException(status_code=400, detail=str(ex)) from ex
+
+        return {
+            "content": yaml.safe_dump(
+                values,
+                # The form's order (each module, then its requirements) is kept.
+                sort_keys=False,
+                # The file is meant to be read and edited, so characters are not escaped.
+                allow_unicode=True,
+            ),
+            # The file is reused rather than kept per run, so its name is stable.
+            "filename": f"{_CreateFilenamePrefix(submitted.get('url'))}_Settings.yaml",
         }
 
     # ----------------------------------------------------------------------
@@ -222,6 +249,7 @@ def _Run(  # noqa: PLR0913
             results = Execute(dm, modules, arguments, common_arguments, evaluate_all=evaluate_all)
 
         created = datetime.now(UTC)
+        name = _CreateFilenamePrefix(common_arguments.get("url"))
 
         sink.Send(
             "results",
@@ -236,7 +264,8 @@ def _Run(  # noqa: PLR0913
                 "content": CreateDocumentContent(
                     [CreateRepositoryEntry(arguments, common_arguments, results=results)], None, created
                 ),
-                "filename": _CreateExportFilename(common_arguments.get("url"), created),
+                # ISO 8601 basic format, as colons are not valid in Windows filenames.
+                "filename": f"{name}_Audit_{created:%Y%m%dT%H%M%SZ}.json",
             },
         )
     except Exception as ex:
@@ -249,11 +278,8 @@ def _Run(  # noqa: PLR0913
 
 
 # ----------------------------------------------------------------------
-def _CreateExportFilename(url: object, created: datetime) -> str:
-    name = PurePosixPath(urlparse(url).path).name.removesuffix(".git") if isinstance(url, str) else ""
-
-    # ISO 8601 basic format, as colons are not valid in Windows filenames.
-    return f"{name or 'RepoAuditor'}_Audit_{created:%Y%m%dT%H%M%SZ}.json"
+def _CreateFilenamePrefix(url: object) -> str:
+    return (GetRepositoryName(url) if isinstance(url, str) else "") or "RepoAuditor"
 
 
 # ----------------------------------------------------------------------
