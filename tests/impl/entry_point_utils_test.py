@@ -1,6 +1,7 @@
 import inspect
 import socket
 
+from enum import StrEnum
 from typing import Annotated, get_args
 
 import pytest
@@ -13,6 +14,7 @@ from RepoAuditorWeb import __version__, APP_NAME
 from RepoAuditorWeb.impl.entry_point_utils import (
     dynamic_command,
     GetUnusedPort,
+    ParseDynamicArguments,
     ResolvePort,
     ResolveToken,
     VersionCallback,
@@ -318,6 +320,26 @@ class TestDynamicCommand:
         assert observed == {"Module_one": 50}
 
     # ----------------------------------------------------------------------
+    # The context is injected rather than being an option, so config file values that do not
+    # correspond to an option can be read from it.
+    def test_Context(self, tmp_path):
+        observed = {}
+
+        def Func(ctx: typer.Context, **kwargs) -> None:
+            observed["default_map"] = ctx.default_map
+            observed.update(kwargs)
+
+        app = self._CreateApp({"Module_one": TyperParameter(int, 1, OptionInfo(help="One"))}, Func)
+
+        config_filename = tmp_path / "config.yaml"
+        config_filename.write_text("section:\n  one: 100\n", encoding="utf-8")
+
+        result = CliRunner().invoke(app, ["--config", str(config_filename)])
+
+        assert result.exit_code == 0, result.output
+        assert observed == {"default_map": {"section": {"one": 100}}, "Module_one": 1}
+
+    # ----------------------------------------------------------------------
     def test_ErrorInvalidConfigValue(self, tmp_path):
         app = self._CreateApp(
             {"Module_one": TyperParameter(int, 1, OptionInfo(help="One"))},
@@ -335,3 +357,34 @@ class TestDynamicCommand:
     def test_ErrorMissingParameterInfo(self):
         with pytest.raises(ValueError, match="Parameter 'Module_one' does not define typer info."):
             dynamic_command(typer.Typer(), {"Module_one": TyperParameter(int, 1)})
+
+
+# ----------------------------------------------------------------------
+class TestParseDynamicArguments:
+    # ----------------------------------------------------------------------
+    class Color(StrEnum):
+        Red = "red"
+        Blue = "blue"
+
+    # ----------------------------------------------------------------------
+    _PARAMETERS = {
+        "Module_one": TyperParameter(int, 1, OptionInfo(help="One")),
+        "Module_color": TyperParameter(Color, Color.Red, OptionInfo(help="Color")),
+        "Module_flag": TyperParameter(bool, True, OptionInfo(help="Flag")),  # noqa: FBT003
+        "Module_names": TyperParameter(list[str], [], OptionInfo(help="Names")),
+    }
+
+    # ----------------------------------------------------------------------
+    # Values are converted as they are from a config file, and parameters without a value are omitted.
+    def test_ValuesAreConverted(self):
+        assert ParseDynamicArguments(
+            self._PARAMETERS,
+            {"Module_color": "blue", "Module_flag": "false", "Module_names": ["a", "b"]},
+        ) == {"Module_color": self.Color.Blue, "Module_flag": False, "Module_names": ["a", "b"]}
+
+    # ----------------------------------------------------------------------
+    def test_ErrorInvalidValue(self):
+        with pytest.raises(typer.BadParameter) as ex:
+            ParseDynamicArguments(self._PARAMETERS, {"Module_one": "x"})
+
+        assert ex.value.format_message() == "Invalid value for '--Module-one': 'x' is not a valid int."

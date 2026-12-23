@@ -12,7 +12,9 @@ from typer.models import OptionInfo
 
 from RepoAuditorWeb.impl.repositories import (
     DisableModulesWithoutUrl,
+    GetRepositoryName,
     InvokeForEachRepository,
+    RepositoryOverrides,
     ResolveRepositories,
 )
 from RepoAuditorWeb.lib.dynamic_parameters import TyperParameter
@@ -442,6 +444,20 @@ class TestDisableModulesWithoutUrl:
 
 
 # ----------------------------------------------------------------------
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://github.com/my-owner/my-repo", "my-repo"),
+        ("https://github.com/my-owner/my-repo/", "my-repo"),
+        ("file:///repositories/my%20repo", "my repo"),
+        ("https://github.com/my-owner/my-repo.git", "my-repo"),
+    ],
+)
+def test_GetRepositoryName(url, expected):
+    assert GetRepositoryName(url) == expected
+
+
+# ----------------------------------------------------------------------
 class TestInvokeForEachRepository:
     # ----------------------------------------------------------------------
     @staticmethod
@@ -450,11 +466,14 @@ class TestInvokeForEachRepository:
         func,
         modules: list[Module] | None = None,
         arguments: dict[str, dict[str | None, dict[str, object]]] | None = None,
+        overrides: RepositoryOverrides | None = None,
     ) -> tuple[str, int]:
         output = io.StringIO()
 
         with DoneManager.Create(output, "Testing...") as dm:
-            InvokeForEachRepository(dm, modules or [], arguments or {}, {"pat": "my_pat"}, urls, func)
+            InvokeForEachRepository(
+                dm, modules or [], arguments or {}, {"pat": "my_pat"}, urls, func, overrides
+            )
             result = dm.result
 
         return output.getvalue(), result
@@ -510,6 +529,28 @@ class TestInvokeForEachRepository:
 
         assert received == [{"WithUrl": {None: {"skip": False}}}, {"WithUrl": {None: {"skip": False}}}]
         assert arguments == {"WithUrl": {None: {"skip": False}}}
+
+    # ----------------------------------------------------------------------
+    # Overrides are matched to a repository by its name regardless of case, and are merged into its
+    # arguments only.
+    def test_Overrides(self):
+        func = mock.MagicMock()
+        arguments: dict[str, dict[str | None, dict[str, object]]] = {
+            "WithUrl": {None: {"skip": False}, "Requirement": {"value": 1}},
+        }
+
+        self._Invoke(
+            ["https://github.com/my-owner/First", "https://github.com/my-owner/Second"],
+            func,
+            [],
+            arguments,
+            {"second": {"WithUrl": {"Requirement": {"value": 2}, "Other": {"value": 3}}}},
+        )
+
+        assert [call.args[1] for call in func.call_args_list] == [
+            {"WithUrl": {None: {"skip": False}, "Requirement": {"value": 1}}},
+            {"WithUrl": {None: {"skip": False}, "Requirement": {"value": 2}, "Other": {"value": 3}}},
+        ]
 
     # ----------------------------------------------------------------------
     # A failure while auditing one repository does not prevent the others from being audited.

@@ -9,7 +9,7 @@ from rich.console import Console, ConsoleOptions, RenderResult
 from rich.markdown import ListElement, Markdown as RichMarkdown, MarkdownElement
 from rich.segment import Segment
 
-from RepoAuditorWeb.impl.repositories import InvokeForEachRepository
+from RepoAuditorWeb.impl.repositories import InvokeForEachRepository, RepositoryOverrides
 from RepoAuditorWeb.lib.execute import Execute
 from RepoAuditorWeb.lib.requirement import EvaluateResultValue
 
@@ -38,6 +38,7 @@ def ExecuteExperience(  # noqa: PLR0913
     evaluate_all: bool = False,
     display_resolution: bool = True,
     display_rationale: bool = True,
+    repository_overrides: RepositoryOverrides | None = None,
 ) -> None:
     """Execute the application in a console experience."""
 
@@ -58,6 +59,7 @@ def ExecuteExperience(  # noqa: PLR0913
             display_resolution=display_resolution,
             display_rationale=display_rationale,
         ),
+        repository_overrides,
     )
 
 

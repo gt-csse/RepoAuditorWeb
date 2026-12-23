@@ -13,6 +13,10 @@ from typer.models import OptionInfo
 from RepoAuditorWeb.console_experience import ExecuteExperience as ExecuteConsoleExperience
 from RepoAuditorWeb.impl import entry_point_utils
 from RepoAuditorWeb.impl.repositories import ResolveRepositories
+from RepoAuditorWeb.impl.repository_overrides import (
+    CONFIG_SECTION as OVERRIDES_CONFIG_SECTION,
+    ParseRepositoryOverrides,
+)
 from RepoAuditorWeb.json_experience import ExecuteExperience as ExecuteJsonExperience
 from RepoAuditorWeb.web_experience import ExecuteExperience as ExecuteWebExperience
 from RepoAuditorWeb.lib.dynamic_parameters import DynamicParameters, TyperParameter
@@ -65,6 +69,7 @@ _dynamic_parameters = DynamicParameters(
 # ----------------------------------------------------------------------
 @entry_point_utils.dynamic_command(app, _dynamic_parameters.dynamic_parameters, no_args_is_help=False)
 def EntryPoint(  # noqa: PLR0913, PLR0917
+    ctx: typer.Context,
     url: Annotated[
         str | None,
         typer.Option(
@@ -168,6 +173,14 @@ def EntryPoint(  # noqa: PLR0913, PLR0917
     # written to stderr in order to keep that document parsable.
     stream = sys.stderr if experience == Experience.Json else sys.stdout
 
+    # The section is not an option, so it is read from the config file values that Typer applies as
+    # defaults. It is parsed before any repository is resolved so that an error is a usage error.
+    repository_overrides = ParseRepositoryOverrides(
+        (ctx.default_map or {}).get(OVERRIDES_CONFIG_SECTION),
+        MODULES,
+        _dynamic_parameters,
+    )
+
     with DoneManager.CreateCommandLine(
         stream,
         flags=DoneManagerFlags.Create(verbose=verbose, debug=debug),
@@ -198,6 +211,7 @@ def EntryPoint(  # noqa: PLR0913, PLR0917
             evaluate_all=evaluate_all,
             display_resolution=not no_resolution,
             display_rationale=not no_rationale,
+            repository_overrides=repository_overrides,
         )
 
 

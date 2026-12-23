@@ -73,6 +73,12 @@ class Module(ABC):
         return {**base_parameters, **derived_parameters}
 
     # ----------------------------------------------------------------------
+    def AcceptsUrl(self) -> bool:
+        """Return True if the module accepts a url, so its results depend on the repository."""
+
+        return "url" in self.GetParameters()
+
+    # ----------------------------------------------------------------------
     def GetModuleData(
         self,
         arguments: dict[
