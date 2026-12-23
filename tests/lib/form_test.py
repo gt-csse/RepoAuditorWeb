@@ -17,6 +17,7 @@ from RepoAuditorWeb.lib.form import (
     FormGroup,
     FormSection,
     ParseCommonValues,
+    ParseChangedValues,
     ParseValues,
 )
 
@@ -809,3 +810,39 @@ class TestCommonParameters:
     @pytest.mark.parametrize("values", [{}, {"url": ""}])
     def test_ParseCommonValuesDefault(self, values):
         assert ParseCommonValues(_CreateCommonDynamicParameters(), values) == {"url": None}
+
+    # ----------------------------------------------------------------------
+    # Common values are specific to a repository, so they are omitted along with values left at their
+    # defaults.
+    def test_ParseChangedValues(self):
+        assert ParseChangedValues(
+            _CreateCommonDynamicParameters(),
+            {"url": "my_url", "MyModule_skip": True, "MyModule_other": ""},
+        ) == {"MyModule_skip": True}
+
+    # ----------------------------------------------------------------------
+    # A default of a type the form never submits (a tuple or a Path) still matches an unchanged value,
+    # whether the value is entered or restored by clearing the field.
+    @pytest.mark.parametrize(
+        "values",
+        [
+            {"MyModule_items": "one,two", "MyModule_path": "my_path"},
+            {"MyModule_items": "", "MyModule_path": ""},
+        ],
+    )
+    def test_ParseChangedValuesConvertedDefaults(self, values):
+        dynamic_parameters = DynamicParameters(
+            [
+                MyModule(
+                    "MyModule",
+                    "My description.",
+                    [MyQuery("MyQuery", [])],
+                    parameters={
+                        "items": TyperParameter(list[str], ("one", "two")),
+                        "path": TyperParameter(Path, Path("my_path")),
+                    },
+                ),
+            ],
+        )
+
+        assert ParseChangedValues(dynamic_parameters, values) == {}

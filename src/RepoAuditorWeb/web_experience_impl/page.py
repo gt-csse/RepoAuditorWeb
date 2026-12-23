@@ -61,6 +61,7 @@ def CreatePage(
         <button type="button" id="execute">Execute</button>
         <button type="button" id="reset">Reset</button>
         <span id="status"></span>
+        <button type="button" id="export-config">Export Settings</button>
         </div>
         </section>
         <div id="run">
@@ -440,8 +441,12 @@ _STYLE = textwrap.dedent(
     }
 
     button#reset,
+    button#export-config,
     button#export,
     .file-path > button { background: transparent; color: var(--fg); border-color: var(--border); }
+
+    /* Exporting does not run the audit, so it is set apart from the buttons that do. */
+    button#export-config { margin-left: auto; }
 
     button#export {
       padding: 3px 10px;
@@ -826,6 +831,7 @@ _SCRIPT = textwrap.dedent(
     const resultsFilters = document.querySelector(".results-filters");
     const resultsOrder = document.getElementById("results-order");
     const exportButton = document.getElementById("export");
+    const exportConfigButton = document.getElementById("export-config");
     let exportFile = null;
     // Results arrive in the order they ran, which is recorded so that it can be restored after
     // sorting by result value.
@@ -1160,6 +1166,19 @@ _SCRIPT = textwrap.dedent(
       return args;
     }
 
+    function PostArguments(path) {
+      return fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Auditor-Token": config.token },
+        body: JSON.stringify({ arguments: CollectArguments() }),
+      });
+    }
+
+    async function ReadError(response) {
+      const body = await response.json().catch(() => ({}));
+      return body.detail || `The request failed (${response.status}).`;
+    }
+
     // A run without a module produces no results, which would read as a clean audit rather than
     // as nothing having been audited.
     function RefreshExecuteButton() {
@@ -1261,21 +1280,38 @@ _SCRIPT = textwrap.dedent(
     }
 
     // pywebview cannot download files.
-    function ExportResults() {
+    async function SaveFile(filename, content, type) {
       if (window.pywebview?.api) {
-        // An alert keeps the results visible so the export can be retried.
-        window.pywebview.api
-          .SaveFile(exportFile.filename, exportFile.content)
-          .catch((error) => alert(`The results could not be exported.\\n\\n${error.message}`));
+        await window.pywebview.api.SaveFile(filename, content);
         return;
       }
 
       const link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob([exportFile.content], { type: "application/json" }));
-      link.download = exportFile.filename;
+      link.href = URL.createObjectURL(new Blob([content], { type }));
+      link.download = filename;
       link.click();
       // Revoking synchronously can cancel the download in some browsers.
       setTimeout(() => URL.revokeObjectURL(link.href));
+    }
+
+    // An alert keeps the results visible so the export can be retried.
+    function ExportResults() {
+      SaveFile(exportFile.filename, exportFile.content, "application/json").catch((error) =>
+        alert(`The results could not be exported.\\n\\n${error.message}`)
+      );
+    }
+
+    // The server converts the values as a run would, so the file holds what executing would audit.
+    async function ExportConfig() {
+      try {
+        const response = await PostArguments("/api/config");
+        if (!response.ok) throw new Error(await ReadError(response));
+
+        const { filename, content } = await response.json();
+        await SaveFile(filename, content, "application/yaml");
+      } catch (error) {
+        alert(`The settings could not be exported.\\n\\n${error.message}`);
+      }
     }
 
     // The sort is stable, so requirements of the same result value remain in the order they ran.
@@ -1349,15 +1385,10 @@ _SCRIPT = textwrap.dedent(
       SetRunning(true);
 
       try {
-        const response = await fetch("/api/execute", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Auditor-Token": config.token },
-          body: JSON.stringify({ arguments: CollectArguments() }),
-        });
+        const response = await PostArguments("/api/execute");
 
         if (!response.ok) {
-          const body = await response.json().catch(() => ({}));
-          ShowError(body.detail || `The request failed (${response.status}).`);
+          ShowError(await ReadError(response));
           SetRunning(false);
           return;
         }
@@ -1395,6 +1426,7 @@ _SCRIPT = textwrap.dedent(
     resetButton.addEventListener("click", Reset);
     resultsOrder.addEventListener("change", OrderResults);
     exportButton.addEventListener("click", ExportResults);
+    exportConfigButton.addEventListener("click", ExportConfig);
     form.addEventListener("change", RefreshExecuteButton);
 
     // The page does not move when a run ends, so the toast offers a way to its output.

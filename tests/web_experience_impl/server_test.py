@@ -1,6 +1,8 @@
 import asyncio
+import enum
 import json
 import re
+import textwrap
 import threading
 
 from datetime import datetime
@@ -272,11 +274,12 @@ class TestToken:
 
     # ----------------------------------------------------------------------
     @pytest.mark.parametrize("token", ["other_token", None])
-    def test_ErrorInvalidTokenOnExecute(self, token):
+    @pytest.mark.parametrize("path", ["/api/execute", "/api/config"])
+    def test_ErrorInvalidTokenOnPost(self, path, token):
         app = _CreateApp(execute=False)
 
         with pytest.raises(HTTPException) as exc_info:
-            _GetEndpoint(app, "/api/execute")({}, token)
+            _GetEndpoint(app, path)({}, token)
 
         assert exc_info.value.status_code == 401
         assert exc_info.value.detail == "Invalid token."
@@ -418,6 +421,7 @@ class TestExecution:
         [
             ("https://github.com/my_owner/my_repo.git", "my_repo"),
             ("file:///my/path/my_repo/", "my_repo"),
+            ("file:///my/path/my%20repo/", "my repo"),
             (None, "RepoAuditor"),
         ],
     )
@@ -721,3 +725,81 @@ class TestExecution:
 
         # Consume the probe's stream so that its run releases the lock before the test ends.
         assert _Consume(_GetEndpoint(app, "/api/stream")(_TOKEN))[-1] == {"type": "done"}
+
+
+# ----------------------------------------------------------------------
+# The values entered on the page are exported as a config file that '--config' loads.
+class TestConfig:
+    # ----------------------------------------------------------------------
+    class MyChoice(enum.StrEnum):
+        One = "one"
+        Two = "two"
+
+    # ----------------------------------------------------------------------
+    @pytest.fixture
+    def export_config(self) -> object:
+        module = MyModule(
+            "MyModule",
+            "My description.",
+            [MyQuery("MyQuery", [MyRequirement("MyRequirement", "My requirement description.")])],
+            parameters={
+                "choice": TyperParameter(TestConfig.MyChoice, TestConfig.MyChoice.One, OptionInfo()),
+                "items": TyperParameter(list[TestConfig.MyChoice], [], OptionInfo()),
+                "count": TyperParameter(int, 1, OptionInfo()),
+                "text": TyperParameter(str, "", OptionInfo()),
+            },
+        )
+
+        dynamic_parameters = DynamicParameters(
+            [module],
+            {"url": TyperParameter(str | None, None), "pat": TyperParameter(Path | None, None)},
+        )
+
+        return _GetEndpoint(CreateApp([module], dynamic_parameters, {}, {}, _TOKEN), "/api/config")
+
+    # ----------------------------------------------------------------------
+    @pytest.mark.parametrize(
+        ("url", "name"),
+        [
+            ("https://github.com/my_owner/my_repo.git", "my_repo"),
+            ("", "RepoAuditor"),
+        ],
+    )
+    def test_Export(self, export_config, url, name):
+        result = export_config(
+            {
+                "url": url,
+                "pat": "my_pat",
+                "MyModule_skip": True,
+                "MyModule_choice": "two",
+                "MyModule_items": "one, two",
+                "MyModule_count": "3",
+                "MyModule_text": "café",
+                "MyModule_MyRequirement_skip": False,
+            },
+            _TOKEN,
+        )
+
+        # The url and pat are specific to a repository, and the requirement's skip is left at its default,
+        # so they are omitted.
+        assert result["content"] == textwrap.dedent(
+            """\
+            MyModule_skip: true
+            MyModule_choice: two
+            MyModule_items:
+            - one
+            - two
+            MyModule_count: 3
+            MyModule_text: café
+            """,
+        )
+
+        assert result["filename"] == f"{name}_Settings.yaml"
+
+    # ----------------------------------------------------------------------
+    def test_ErrorInvalidValue(self, export_config):
+        with pytest.raises(HTTPException) as exc_info:
+            export_config({"MyModule_count": "many"}, _TOKEN)
+
+        assert exc_info.value.status_code == 400
+        assert exc_info.value.detail == "invalid literal for int() with base 10: 'many'"

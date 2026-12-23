@@ -171,6 +171,30 @@ def ParseCommonValues(
 
 
 # ----------------------------------------------------------------------
+def ParseChangedValues(
+    dynamic_parameters: DynamicParameters,
+    values: dict[str, object],
+) -> dict[str, object]:
+    """Convert module values that differ from their defaults into the values a config file holds.
+
+    Common values identify and access a single repository, so they are omitted to keep the file reusable.
+    """
+
+    results: dict[str, object] = {}
+
+    for name, parameter in dynamic_parameters.dynamic_parameters.items():
+        value = _ToConfigValue(_ParseValue(name, parameter, values))
+
+        # An omitted value takes its default when the file is loaded, so only changes are written.
+        # A restored default keeps its declared type (e.g. a tuple or a Path), so both sides are
+        # converted before comparing.
+        if value != _ToConfigValue(parameter.default):
+            results[name] = value
+
+    return results
+
+
+# ----------------------------------------------------------------------
 def ParseValues(
     dynamic_parameters: DynamicParameters,
     values: dict[str, object],
@@ -407,6 +431,18 @@ def _ParseValue(name: str, parameter: TyperParameter, values: dict[str, object])
     _VerifyRange(name, parameter, value)
 
     return value
+
+
+# ----------------------------------------------------------------------
+def _ToConfigValue(value: object) -> object:
+    # A YAML safe dump only represents builtin types, and the config file names a choice by its value.
+    if isinstance(value, list | tuple):
+        return [_ToConfigValue(item) for item in value]
+
+    if isinstance(value, enum.Enum):
+        return value.value
+
+    return str(value) if isinstance(value, Path) else value
 
 
 # ----------------------------------------------------------------------
