@@ -486,7 +486,7 @@ def test_RequirementsAreGroupedByTheirCollapsedQuery():
                   details.appendChild(parent);
                 }
 
-                parent.appendChild(CreateContainer(section, "requirement-fields", false));
+                const fields = parent.appendChild(CreateContainer(section, "requirement-fields", false));
                 """,
             ),
             "      ",
@@ -938,3 +938,59 @@ def test_ExportConfigFailureIsReported():
     page = CreatePage(_GROUPS, "my_token")
 
     assert "    alert(`The settings could not be exported.\\n\\n${error.message}`);\n" in page
+
+
+# ----------------------------------------------------------------------
+# A result is often what prompts a change to its requirement's options, so each result offers a way
+# to them, found by the module and requirement it names.
+def test_ResultsOfferToEditTheirRequirementOptions():
+    page = CreatePage(_GROUPS, "my_token")
+
+    assert "requirementFields.set(RequirementKey(group.name, section.name), fields);" in page
+    assert "for (const requirement of runOrder) AddEditButton(requirement);" in page
+    assert (
+        textwrap.indent(
+            textwrap.dedent(
+                """\
+                const fields = requirementFields.get(
+                  RequirementKey(summary.querySelector(".module").textContent, summary.querySelector(".name").textContent),
+                );
+                if (!fields) return;
+                """,
+            ),
+            "  ",
+        )
+        in page
+    )
+    assert 'button.title = "View and edit this requirement\'s options";' in page
+    assert 'button.setAttribute("aria-label", button.title);' in page
+
+
+# ----------------------------------------------------------------------
+# The options are collapsed within their module and query, so reaching them expands what encloses
+# them and brings them into view beneath the header, where they flash so that the eye lands on them.
+def test_EditRevealsTheRequirementOptions():
+    page = CreatePage(_GROUPS, "my_token")
+
+    assert (
+        textwrap.dedent(
+            """\
+            function GoToFields(fields) {
+              for (let details = fields; details; details = details.parentElement.closest("details")) details.open = true;
+
+              fields.scrollIntoView({ behavior: ScrollBehavior(), block: "start" });
+              fields.querySelector(":scope > summary").focus({ preventScroll: true });
+
+              fields.classList.add("reached");
+              fields.addEventListener("animationend", () => fields.classList.remove("reached"), { once: true });
+            }
+            """,
+        )
+        in page
+    )
+    assert "#output-section, .requirement-fields { scroll-margin-top: var(--header-clearance); }" in page
+    assert ".requirement-fields.reached { animation: reached 3s ease-out; }" in page
+    assert (
+        "@keyframes reached { from, 60% { background: color-mix(in srgb, var(--accent) 20%, transparent); } }"
+        in page
+    )

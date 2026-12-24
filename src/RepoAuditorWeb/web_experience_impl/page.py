@@ -175,14 +175,13 @@ _STYLE = textwrap.dedent(
 
     header h1 img { width: 24px; height: 24px; }
 
-    main { --gutter: 20px; padding: var(--gutter); max-width: 1100px; margin: 0 auto; }
+    main { --gutter: 20px; --header-clearance: 64px; padding: var(--gutter); max-width: 1100px; margin: 0 auto; }
 
     section { margin-bottom: 24px; }
 
-    #run { --header-clearance: 64px; }
-
-    /* Scrolled into view when a run begins, the log stops beneath the header rather than behind it. */
-    #output-section { scroll-margin-top: var(--header-clearance); }
+    /* Scrolled into view when a run begins, the log stops beneath the header rather than behind it, as
+       do a requirement's options when they are reached from its result. */
+    #output-section, .requirement-fields { scroll-margin-top: var(--header-clearance); }
 
     /* The log starts empty and is last on the page, so the run reserves a window's height beneath the
        header; otherwise the page is too short for it to be scrolled to the top when a run begins. The
@@ -467,7 +466,7 @@ _STYLE = textwrap.dedent(
     .file-path > button { padding: 7px 10px; }
 
     /* An inline icon would otherwise sit on the text baseline, leaving space beneath it. */
-    .file-path > button > svg { display: block; }
+    button > svg { display: block; }
 
     button:disabled { opacity: 0.5; cursor: default; }
 
@@ -612,6 +611,22 @@ _STYLE = textwrap.dedent(
     .requirement[open] > summary::before { transform: rotate(90deg); }
 
     .requirement > summary .name { font-family: ui-monospace, monospace; }
+
+    .requirement > summary > button.edit {
+      margin-left: auto;
+      padding: 5px 7px;
+      border-color: var(--border);
+      background: var(--bg);
+      color: var(--fg);
+    }
+
+    .requirement > summary > button.edit:hover { border-color: var(--muted); }
+
+    /* Reached from its result, a requirement's options flash so that the eye lands on them. The
+       tint holds before it fades, as it would otherwise be gone by the end of a long scroll. */
+    .requirement-fields.reached { animation: reached 3s ease-out; }
+
+    @keyframes reached { from, 60% { background: color-mix(in srgb, var(--accent) 20%, transparent); } }
 
     /* The module a requirement came from is displayed ahead of its name so that results drawn from
        several modules remain attributable. */
@@ -838,6 +853,9 @@ _SCRIPT = textwrap.dedent(
     let runOrder = [];
     const linkStatus = document.getElementById("link-status");
 
+    // A result names its module and requirement, which is how it finds the requirement's options.
+    const requirementFields = new Map();
+
     // Null until the results arrive; a run that ends without them is reported as having errors.
     let runResult = null;
 
@@ -949,8 +967,7 @@ _SCRIPT = textwrap.dedent(
       // An icon leaves more of the narrow field for the path; the label names it for tooltips and screen readers.
       button.title = "Browse...";
       button.setAttribute("aria-label", "Browse...");
-      button.innerHTML =
-        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+      button.innerHTML = Icon('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>');
       button.hidden = !window.pywebview?.api;
       window.addEventListener("pywebviewready", () => { button.hidden = false; }, { once: true });
 
@@ -1103,6 +1120,7 @@ _SCRIPT = textwrap.dedent(
     function BuildForm() {
       form.textContent = "";
       readers.clear();
+      requirementFields.clear();
       pendingDisabling.length = 0;
       refreshDisabling.length = 0;
 
@@ -1128,7 +1146,8 @@ _SCRIPT = textwrap.dedent(
             details.appendChild(parent);
           }
 
-          parent.appendChild(CreateContainer(section, "requirement-fields", false));
+          const fields = parent.appendChild(CreateContainer(section, "requirement-fields", false));
+          requirementFields.set(RequirementKey(group.name, section.name), fields);
         }
 
         form.appendChild(details);
@@ -1261,6 +1280,44 @@ _SCRIPT = textwrap.dedent(
       outputTail.replaceChildren(...RenderLine(outputTailText.replace(/\\x1b(\\[[0-9;]*)?$/, "")));
     }
 
+    function Icon(shapes) {
+      return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes}</svg>`;
+    }
+
+    function RequirementKey(module, requirement) {
+      return JSON.stringify([module, requirement]);
+    }
+
+    // A result is often what prompts a change to its requirement's options, which are otherwise
+    // several screens away, collapsed within their module and query.
+    function AddEditButton(requirement) {
+      const summary = requirement.querySelector(":scope > summary");
+      const fields = requirementFields.get(
+        RequirementKey(summary.querySelector(".module").textContent, summary.querySelector(".name").textContent),
+      );
+      if (!fields) return;
+
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "edit";
+      button.title = "View and edit this requirement's options";
+      button.setAttribute("aria-label", button.title);
+      button.innerHTML = Icon('<path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/>');
+      button.addEventListener("click", () => GoToFields(fields));
+
+      summary.appendChild(button);
+    }
+
+    function GoToFields(fields) {
+      for (let details = fields; details; details = details.parentElement.closest("details")) details.open = true;
+
+      fields.scrollIntoView({ behavior: ScrollBehavior(), block: "start" });
+      fields.querySelector(":scope > summary").focus({ preventScroll: true });
+
+      fields.classList.add("reached");
+      fields.addEventListener("animationend", () => fields.classList.remove("reached"), { once: true });
+    }
+
     function ResultValueRank(requirement) {
       return config.result_values.findIndex((value) => requirement.classList.contains(value));
     }
@@ -1272,6 +1329,7 @@ _SCRIPT = textwrap.dedent(
       // not affect. Replacing the results detaches them, so they are reinserted after every run.
       results.querySelector("table.summary").after(resultsFilters);
       runOrder = [...results.querySelectorAll(":scope > .requirement")];
+      for (const requirement of runOrder) AddEditButton(requirement);
 
       exportFile = { content: message.content, filename: message.filename };
       exportButton.hidden = false;
@@ -1329,10 +1387,13 @@ _SCRIPT = textwrap.dedent(
       return !selection.isCollapsed && output.contains(selection.anchorNode);
     }
 
+    function ScrollBehavior() {
+      return matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    }
+
     // The form can be several screens long, so a run would otherwise begin out of sight.
     function ScrollToOutput() {
-      const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      outputSection.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+      outputSection.scrollIntoView({ behavior: ScrollBehavior(), block: "start" });
     }
 
     function HideToast() {
