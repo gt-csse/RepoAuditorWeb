@@ -139,6 +139,7 @@ def test_ResetClearsTheGeneratedContent():
               resultsSection.hidden = true;
               results.textContent = "";
               exportButton.hidden = true;
+              SetBackResult(null);
               HideToast();
 
               RefreshResetButton();
@@ -282,7 +283,7 @@ def test_RunOutcomeIsShownInAToast():
     )
     assert "const toastMilliseconds = 5000;" in page
     assert (
-        "#toast:not([hidden]) {\n  position: fixed;\n  bottom: 76px;\n  left: 0;\n  right: 0;\n  width: fit-content;\n  margin-inline: auto;\n  z-index: 3;\n"
+        "#toast:not([hidden]), #back:not([hidden]) {\n  position: fixed;\n  bottom: 76px;\n  left: 0;\n  right: 0;\n  width: fit-content;\n  margin-inline: auto;\n  z-index: 3;\n"
         in page
     )
 
@@ -861,7 +862,7 @@ def test_ToastScrollsToTheOutput():
         '<button type="button" id="toast-go" title="Go to the output"><span id="toast-text"></span></button>'
         in page
     )
-    assert '#toast-go::after { content: "\\2193"; color: var(--muted); }' in page
+    assert '#toast-go::after, #back-go::after { content: "\\2193"; color: var(--muted); }' in page
     assert (
         textwrap.dedent(
             """\
@@ -892,8 +893,10 @@ def test_ToastFollowsTheOutputPosition():
         in page
     )
     assert (
-        'window.addEventListener("scroll", RefreshToast, { passive: true });\n'
-        'window.addEventListener("resize", RefreshToast);\n'
+        "for (const Refresh of [RefreshToast, RefreshBackPill]) {\n"
+        '  window.addEventListener("scroll", Refresh, { passive: true });\n'
+        '  window.addEventListener("resize", Refresh);\n'
+        "}\n"
     ) in page
 
 
@@ -975,22 +978,50 @@ def test_EditRevealsTheRequirementOptions():
     assert (
         textwrap.dedent(
             """\
-            function GoToFields(fields) {
-              for (let details = fields; details; details = details.parentElement.closest("details")) details.open = true;
+            function GoTo(details) {
+              details.scrollIntoView({ behavior: ScrollBehavior(), block: "start" });
+              details.querySelector(":scope > summary").focus({ preventScroll: true });
 
-              fields.scrollIntoView({ behavior: ScrollBehavior(), block: "start" });
-              fields.querySelector(":scope > summary").focus({ preventScroll: true });
-
-              fields.classList.add("reached");
-              fields.addEventListener("animationend", () => fields.classList.remove("reached"), { once: true });
+              // The flash draws the eye. The tint holds before it fades, as it would otherwise be gone by the
+              // end of a long scroll.
+              const background = "color-mix(in srgb, var(--accent) 20%, transparent)";
+              details.animate([{ background }, { background, offset: 0.6, easing: "ease-out" }, {}], 3000);
             }
             """,
         )
         in page
     )
-    assert "#output-section, .requirement-fields { scroll-margin-top: var(--header-clearance); }" in page
-    assert ".requirement-fields.reached { animation: reached 3s ease-out; }" in page
     assert (
-        "@keyframes reached { from, 60% { background: color-mix(in srgb, var(--accent) 20%, transparent); } }"
+        'for (let details = fields; details; details = details.parentElement.closest("details")) details.open = true;'
+        in page
+    )
+    assert (
+        "#output-section, .requirement-fields, .requirement { scroll-margin-top: var(--header-clearance); }"
+        in page
+    )
+
+
+# ----------------------------------------------------------------------
+# Options reached from a result offer a way back to it, which is displayed while the result is below the
+# window and is withdrawn once it is used or dismissed.
+def test_ReachedOptionsOfferAWayBackToTheirResult():
+    page = CreatePage(_GROUPS, "my_token")
+
+    assert 'button.addEventListener("click", () => GoToFields(fields, requirement));' in page
+    assert '<button type="button" id="back-go">Back to result</button>' in page
+    assert '<button type="button" id="back-close" aria-label="Close">&times;</button>' in page
+    assert "  HideToast();\n  SetBackResult(requirement);\n  GoTo(fields);\n" in page
+    assert "backPill.hidden = !backResult || backResult.getBoundingClientRect().top < innerHeight;" in page
+    assert (
+        textwrap.dedent(
+            """\
+            document.getElementById("back-go").addEventListener("click", () => {
+              const requirement = backResult;
+              SetBackResult(null);
+              GoTo(requirement);
+            });
+            document.getElementById("back-close").addEventListener("click", () => SetBackResult(null));
+            """,
+        )
         in page
     )
