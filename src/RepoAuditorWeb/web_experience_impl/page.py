@@ -88,6 +88,10 @@ def CreatePage(
         </div>
         </main>
         <div id="link-status" hidden></div>
+        <div id="back" hidden>
+        <button type="button" id="back-go">Back to result</button>
+        <button type="button" id="back-close" aria-label="Close">&times;</button>
+        </div>
         <div id="toast" role="status" hidden>
         <button type="button" id="toast-go" title="Go to the output"><span id="toast-text"></span></button>
         <button type="button" id="toast-close" aria-label="Close">&times;</button>
@@ -180,8 +184,8 @@ _STYLE = textwrap.dedent(
     section { margin-bottom: 24px; }
 
     /* Scrolled into view when a run begins, the log stops beneath the header rather than behind it, as
-       do a requirement's options when they are reached from its result. */
-    #output-section, .requirement-fields { scroll-margin-top: var(--header-clearance); }
+       do a requirement's options and its result when one is reached from the other. */
+    #output-section, .requirement-fields, .requirement { scroll-margin-top: var(--header-clearance); }
 
     /* The log starts empty and is last on the page, so the run reserves a window's height beneath the
        header; otherwise the page is too short for it to be scrolled to the top when a run begins. The
@@ -622,12 +626,6 @@ _STYLE = textwrap.dedent(
 
     .requirement > summary > button.edit:hover { border-color: var(--muted); }
 
-    /* Reached from its result, a requirement's options flash so that the eye lands on them. The
-       tint holds before it fades, as it would otherwise be gone by the end of a long scroll. */
-    .requirement-fields.reached { animation: reached 3s ease-out; }
-
-    @keyframes reached { from, 60% { background: color-mix(in srgb, var(--accent) 20%, transparent); } }
-
     /* The module a requirement came from is displayed ahead of its name so that results drawn from
        several modules remain attributable. */
     .requirement > summary .module {
@@ -774,8 +772,9 @@ _STYLE = textwrap.dedent(
 
     /* A run often ends out of sight, so the toast is pinned to the window rather than the page, clear
        of the buttons held at the bottom of the window and above everything that stays in view. The
-       offset is the buttons' 62px bar plus a 14px gap. */
-    #toast:not([hidden]) {
+       offset is the buttons' 62px bar plus a 14px gap. The way back to a result is reached from
+       anywhere in the form, so it is displayed the same way. */
+    #toast:not([hidden]), #back:not([hidden]) {
       position: fixed;
       bottom: 76px;
       left: 0;
@@ -792,7 +791,7 @@ _STYLE = textwrap.dedent(
     }
 
     /* The outcome text in the toast is itself the link to the output, so it needs no separate button. */
-    #toast-go {
+    #toast-go, #back-go {
       display: flex;
       align-items: center;
       gap: 8px;
@@ -801,6 +800,8 @@ _STYLE = textwrap.dedent(
       color: var(--fg);
       font-weight: 500;
     }
+
+    #back-go { padding-left: 16px; }
 
     #toast-go::before {
       content: var(--toast-icon);
@@ -815,14 +816,15 @@ _STYLE = textwrap.dedent(
       text-align: center;
     }
 
-    #toast-go::after { content: "\\2193"; color: var(--muted); }
+    #toast-go::after, #back-go::after { content: "\\2193"; color: var(--muted); }
     #toast.reached #toast-go::after { content: none; }
 
     #toast.error { --toast-color: var(--error); --toast-icon: "\\2715"; }
     #toast.warning { --toast-color: var(--warning); --toast-icon: "!"; }
     #toast.success { --toast-color: var(--success); --toast-icon: "\\2713"; }
 
-    #toast-close { padding: 4px 10px 4px 6px; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; }
+    /* The font draws the cross low in its line, so the padding raises it level with the text. */
+    #toast-close, #back-close { padding: 3px 10px 6px 6px; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; }
     """,
 )
 
@@ -855,6 +857,10 @@ _SCRIPT = textwrap.dedent(
 
     // A result names its module and requirement, which is how it finds the requirement's options.
     const requirementFields = new Map();
+
+    // The result whose options were last reached, until it is returned to, dismissed, or discarded.
+    let backResult = null;
+    const backPill = document.getElementById("back");
 
     // Null until the results arrive; a run that ends without them is reported as having errors.
     let runResult = null;
@@ -1174,6 +1180,7 @@ _SCRIPT = textwrap.dedent(
       resultsSection.hidden = true;
       results.textContent = "";
       exportButton.hidden = true;
+      SetBackResult(null);
       HideToast();
 
       RefreshResetButton();
@@ -1303,19 +1310,38 @@ _SCRIPT = textwrap.dedent(
       button.title = "View and edit this requirement's options";
       button.setAttribute("aria-label", button.title);
       button.innerHTML = Icon('<path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/>');
-      button.addEventListener("click", () => GoToFields(fields));
+      button.addEventListener("click", () => GoToFields(fields, requirement));
 
       summary.appendChild(button);
     }
 
-    function GoToFields(fields) {
+    function GoToFields(fields, requirement) {
       for (let details = fields; details; details = details.parentElement.closest("details")) details.open = true;
 
-      fields.scrollIntoView({ behavior: ScrollBehavior(), block: "start" });
-      fields.querySelector(":scope > summary").focus({ preventScroll: true });
+      // Both occupy the same place in the window.
+      HideToast();
+      SetBackResult(requirement);
+      GoTo(fields);
+    }
 
-      fields.classList.add("reached");
-      fields.addEventListener("animationend", () => fields.classList.remove("reached"), { once: true });
+    function SetBackResult(requirement) {
+      backResult = requirement;
+      RefreshBackPill();
+    }
+
+    // The way back is only of use while the result is below the window.
+    function RefreshBackPill() {
+      backPill.hidden = !backResult || backResult.getBoundingClientRect().top < innerHeight;
+    }
+
+    function GoTo(details) {
+      details.scrollIntoView({ behavior: ScrollBehavior(), block: "start" });
+      details.querySelector(":scope > summary").focus({ preventScroll: true });
+
+      // The flash draws the eye. The tint holds before it fades, as it would otherwise be gone by the
+      // end of a long scroll.
+      const background = "color-mix(in srgb, var(--accent) 20%, transparent)";
+      details.animate([{ background }, { background, offset: 0.6, easing: "ease-out" }, {}], 3000);
     }
 
     function ResultValueRank(requirement) {
@@ -1497,8 +1523,17 @@ _SCRIPT = textwrap.dedent(
     });
     document.getElementById("toast-close").addEventListener("click", HideToast);
 
-    window.addEventListener("scroll", RefreshToast, { passive: true });
-    window.addEventListener("resize", RefreshToast);
+    document.getElementById("back-go").addEventListener("click", () => {
+      const requirement = backResult;
+      SetBackResult(null);
+      GoTo(requirement);
+    });
+    document.getElementById("back-close").addEventListener("click", () => SetBackResult(null));
+
+    for (const Refresh of [RefreshToast, RefreshBackPill]) {
+      window.addEventListener("scroll", Refresh, { passive: true });
+      window.addEventListener("resize", Refresh);
+    }
 
     // The share of the form the column may claim depends on how wide the form is.
     window.addEventListener("resize", RefreshLabelWidth);
